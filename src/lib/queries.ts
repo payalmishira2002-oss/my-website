@@ -277,6 +277,84 @@ export async function getTrendingTags(take = 15) {
     .slice(0, take);
 }
 
+// Featured contributors: authors with the most followers + published articles.
+export async function getFeaturedContributors(take = 4) {
+  const authors = await db.author.findMany({
+    where: { status: "ACTIVE" },
+    include: {
+      followers: { select: { id: true } },
+      articles: {
+        where: { status: "PUBLISHED" },
+        select: { viewCount: true },
+        take: 50,
+      },
+    },
+  });
+  return authors
+    .map((a) => ({
+      id: a.id,
+      displayName: a.displayName,
+      slug: a.slug,
+      bio: a.bio,
+      profileImage: a.profileImage,
+      expertise: a.expertise,
+      followerCount: a.followers.length,
+      articleCount: a.articles.length,
+      totalViews: a.articles.reduce((s, x) => s + x.viewCount, 0),
+    }))
+    .filter((a) => a.articleCount > 0)
+    .sort((a, b) => b.followerCount - a.followerCount || b.totalViews - a.totalViews)
+    .slice(0, take);
+}
+
+// Continue reading: recommend articles from categories the user has viewed most.
+// Returns articles the user hasn't viewed yet, from their top-read categories.
+export async function getContinueReading(userId: string, take = 4) {
+  // Get the user's top viewed categories
+  const viewEvents = await db.viewEvent.findMany({
+    where: { userId },
+    include: { article: { select: { categoryId: true } } },
+    take: 100,
+    orderBy: { viewedAt: "desc" },
+  });
+
+  if (viewEvents.length === 0) return [];
+
+  // Count views per category
+  const categoryCounts = new Map<string, number>();
+  const viewedArticleIds = new Set(viewEvents.map((e) => e.articleId));
+  for (const ev of viewEvents) {
+    if (ev.article?.categoryId) {
+      categoryCounts.set(
+        ev.article.categoryId,
+        (categoryCounts.get(ev.article.categoryId) || 0) + 1
+      );
+    }
+  }
+
+  // Sort categories by view count
+  const topCategoryIds = Array.from(categoryCounts.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([id]) => id);
+
+  if (topCategoryIds.length === 0) return [];
+
+  // Fetch unpublished-viewed articles from top categories
+  const articles = await db.article.findMany({
+    where: {
+      status: "PUBLISHED",
+      categoryId: { in: topCategoryIds },
+      NOT: { id: { in: Array.from(viewedArticleIds) } },
+    },
+    include: articlePublicInclude,
+    orderBy: { publishedAt: "desc" },
+    take: take * 2,
+  });
+
+  return articles.slice(0, take);
+}
+
 // Dashboard queries
 export async function getArticlesByAuthor(authorId: string, opts: { take?: number; skip?: number; status?: string } = {}) {
   const where: Prisma.ArticleWhereInput = { authorId };
@@ -346,4 +424,38 @@ export async function getDashboardStats(role: string, userId?: string, authorId?
     };
   }
   return {};
+}
+
+// Author analytics: daily views for the last N days.
+export async function getAuthorAnalytics(authorId: string, days = 30) {
+  const since = new Date();
+  since.setDate(since.getDate() - days);
+  since.setHours(0, 0, 0, 0);
+
+  const articles = await db.article.findMany({
+    where: { authorId, status: "PUBLISHED" },
+    select: { id: true, title: true, slug: true, viewCount: true, likeCount: true, publishedAt: true, category: { select: { slug: true, name: true } } },
+    orderBy: { viewCount: "desc" },
+  });
+
+  // Per-article performance (top 10)
+  const topArticles = articles.slice(0, 10).map((a) => ({
+    id: a.id,
+    title: a.title,
+    slug: a.slug,
+    views: a.viewCount,
+    likes: a.likeCount,
+    category: a.category,
+  }));
+
+  const totalViews = articles.reduce((s, a) => s + a.viewCount, 0);
+  const totalLikes = articles.reduce((s, a) => s + a.likeCount, 0);
+
+  return {
+    totalArticles: articles.length,
+    totalViews,
+    totalLikes,
+    avgViews: articles.length > 0 ? Math.round(totalViews / articles.length) : 0,
+    topArticles,
+  };
 }

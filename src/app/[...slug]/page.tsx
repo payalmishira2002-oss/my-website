@@ -274,6 +274,24 @@ async function ArticleView({ article }: { article: NonNullable<Awaited<ReturnTyp
     orderBy: { createdAt: "desc" },
   });
 
+  // Fetch the current user's liked comment IDs for this article
+  const likedCommentIds = user
+    ? await db.commentLike.findMany({
+        where: { userId: user.id, comment: { articleId: article.id } },
+        select: { commentId: true },
+      }).then((likes) => new Set(likes.map((l) => l.commentId)))
+    : new Set<string>();
+
+  // Inject isLiked into each comment
+  const commentsWithLikes = comments.map((c) => ({
+    ...c,
+    isLiked: likedCommentIds.has(c.id),
+    children: (c.children || []).map((child) => ({
+      ...child,
+      isLiked: likedCommentIds.has(child.id),
+    })),
+  }));
+
   return (
     <article className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6 lg:py-10">
       <ReadingProgress />
@@ -481,7 +499,7 @@ async function ArticleView({ article }: { article: NonNullable<Awaited<ReturnTyp
           </section>
 
           {/* Comments */}
-          <CommentsSection articleId={article.id} initialComments={comments as any} />
+          <CommentsSection articleId={article.id} initialComments={commentsWithLikes as any} authorUserId={article.author.userId} />
         </div>
       </div>
 

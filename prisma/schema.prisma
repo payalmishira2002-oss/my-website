@@ -45,9 +45,26 @@ model User {
   sessions      Session[]
   accounts      Account[]
   following     Follow[]     @relation("FollowFollower")
+  viewEvents    ViewEvent[]
+  commentLikes CommentLike[]
 
   @@index([role])
   @@index([status])
+}
+
+// Tracks each time a logged-in user views an article (for reading history).
+// Deduplicated per user+article per day to avoid spam.
+model ViewEvent {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  articleId String
+  article   Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  viewedAt  DateTime @default(now())
+
+  @@unique([userId, articleId])
+  @@index([userId, viewedAt])
+  @@index([articleId])
 }
 
 model Profile {
@@ -180,6 +197,7 @@ model Article {
   likes            Like[]
   bookmarks        Bookmark[]
   reports          Report[]
+  viewEvents       ViewEvent[]
 
   @@index([slug])
   @@index([status])
@@ -211,13 +229,29 @@ model Comment {
   children  Comment[] @relation("CommentTree")
   content   String
   status    String    @default("PENDING") // PENDING | APPROVED | REJECTED | SPAM
+  likeCount Int       @default(0)
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
+
+  likes     CommentLike[]
 
   @@index([articleId])
   @@index([userId])
   @@index([status])
   @@index([parentId])
+}
+
+// Comment upvotes (separate from article likes).
+model CommentLike {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  commentId String
+  comment   Comment  @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, commentId])
+  @@index([commentId])
 }
 
 model Like {

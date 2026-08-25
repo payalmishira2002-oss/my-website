@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Sparkles, TrendingUp, Mail, Hash } from "lucide-react";
+import { ArrowRight, Sparkles, TrendingUp, Mail, Hash, Star, BookOpen } from "lucide-react";
 import {
   getFeaturedArticles,
   getLatestArticles,
@@ -10,6 +10,8 @@ import {
   getActiveCategories,
   getPublishedArticles,
   getTrendingTags,
+  getFeaturedContributors,
+  getContinueReading,
 } from "@/lib/queries";
 import { ArticleCard } from "@/components/article/article-card";
 import { Button } from "@/components/ui/button";
@@ -18,9 +20,10 @@ import { JsonLdWebsite } from "@/components/seo";
 import { formatNumber } from "@/lib/seo";
 import { NewsletterForm } from "@/components/article/newsletter-form";
 import { getSiteSettings } from "@/lib/seo";
+import { getCurrentUser } from "@/lib/session";
 
 export default async function HomePage() {
-  const [featured, latest, trending, mostRead, editorPicks, popularAuthors, categories, settings, trendingTags] = await Promise.all([
+  const [featured, latest, trending, mostRead, editorPicks, popularAuthors, categories, settings, trendingTags, featuredContributors] = await Promise.all([
     getFeaturedArticles(5),
     getLatestArticles(9),
     getTrendingArticles(6),
@@ -30,7 +33,12 @@ export default async function HomePage() {
     getActiveCategories(),
     getSiteSettings(),
     getTrendingTags(15),
+    getFeaturedContributors(4),
   ]);
+
+  // Continue reading: only for logged-in users with reading history
+  const currentUser = await getCurrentUser();
+  const continueReading = currentUser ? await getContinueReading(currentUser.id, 4) : [];
 
   const hero = featured[0];
   const heroSide = featured.slice(1, 4);
@@ -73,6 +81,25 @@ export default async function HomePage() {
 
       {/* MAIN GRID */}
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-10 lg:py-14">
+        {/* Continue reading (logged-in users with history) */}
+        {continueReading.length > 0 && (
+          <section className="mb-12 rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/5 via-accent/30 to-transparent p-6 sm:p-8">
+            <div className="flex items-end justify-between border-b border-border pb-3 mb-6">
+              <div>
+                <h2 className="font-serif text-2xl font-bold flex items-center gap-2">
+                  <BookOpen className="h-5 w-5 text-primary" /> Continue reading
+                </h2>
+                <p className="mt-1 text-sm text-muted-foreground">More from the sectors you&apos;ve been reading.</p>
+              </div>
+            </div>
+            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+              {continueReading.map((a) => (
+                <ArticleCard key={a.id} article={a} />
+              ))}
+            </div>
+          </section>
+        )}
+
         <div className="grid gap-10 lg:grid-cols-3">
           {/* Latest articles - main column */}
           <div className="lg:col-span-2">
@@ -208,6 +235,50 @@ export default async function HomePage() {
                     </div>
                   </div>
                   {author.bio && <p className="mt-3 text-sm text-muted-foreground line-clamp-2">{author.bio}</p>}
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Featured contributors */}
+        {featuredContributors.length > 0 && (
+          <section className="mt-16">
+            <div className="flex items-end justify-between border-b border-border pb-3 mb-6">
+              <div>
+                <h2 className="font-serif text-2xl font-bold flex items-center gap-2">
+                  <Star className="h-5 w-5 text-primary" /> Featured contributors
+                </h2>
+                <p className="mt-1 text-sm text-muted-foreground">Most-followed voices on The Editorial.</p>
+              </div>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {featuredContributors.map((author, i) => (
+                <Link
+                  key={author.id}
+                  href={`/author/${author.slug}`}
+                  className="group relative overflow-hidden rounded-xl border border-border bg-card p-5 lift"
+                >
+                  {i === 0 && author.followerCount > 0 && (
+                    <span className="absolute right-3 top-3 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary">
+                      Top voice
+                    </span>
+                  )}
+                  <Avatar className="h-16 w-16">
+                    <AvatarImage src={author.profileImage || undefined} alt={author.displayName} />
+                    <AvatarFallback className="bg-primary/10 text-primary font-serif text-xl font-bold">
+                      {author.displayName.charAt(0)}
+                    </AvatarFallback>
+                  </Avatar>
+                  <h3 className="mt-3 font-serif text-lg font-bold group-hover:text-primary">{author.displayName}</h3>
+                  {author.bio && <p className="mt-1 text-xs text-muted-foreground line-clamp-2">{author.bio}</p>}
+                  <div className="mt-3 flex items-center gap-3 text-xs text-muted-foreground">
+                    <span className="font-medium text-foreground">{author.followerCount} followers</span>
+                    <span>·</span>
+                    <span>{author.articleCount} articles</span>
+                    <span>·</span>
+                    <span>{formatNumber(author.totalViews)} reads</span>
+                  </div>
                 </Link>
               ))}
             </div>

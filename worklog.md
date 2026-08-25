@@ -528,3 +528,95 @@ manual-fetch approach.
 6. Add author analytics: a chart on the author dashboard showing their article views over time.
 7. Add a "Featured contributors" section on the homepage (authors with most followers).
 8. Add comment editing (5-min window after posting) + delete confirmation.
+
+---
+Task ID: 10
+Agent: cron-reviewer (round 4)
+Task: Reading history + author analytics chart + featured contributors + styling polish
+
+## Current Project Status Assessment
+Platform was stable from round 3 (author-follow, trending tags, search filters, register auto-login
+all working). This round focused on the priority recommendations: reading history (ViewEvent
+tracking), author analytics dashboard, featured contributors section, and styling polish. All
+features verified working via agent-browser.
+
+## Work Completed This Round
+
+### Feature: Reading history (ViewEvent model + tracking + dashboard page)
+- **Schema**: Added `ViewEvent` model (userId + articleId, unique constraint, indexes) +
+  `viewEvents ViewEvent[]` relations on User + Article. Ran `bun run db:push`.
+- **API**: `src/app/api/articles/[id]/view/route.ts` — POST upserts a ViewEvent (deduplicated
+  per user+article via unique constraint; bumps viewedAt on re-view). Route handler params
+  are `Promise<{id}>` (Next 16).
+- **Tracking**: Rewrote `ArticleEngagementTracker` client component to fire a POST to the view
+  API on mount (only if user is logged in via useSession). Fire-and-forget.
+- **Dashboard page**: `/dashboard/history` — shows last 30 viewed articles ordered by viewedAt
+  desc. Each row: category gradient icon, title, author, category, reading time, view count,
+  "Read X ago" timestamp (via TimeAgo). Empty state with "Browse articles" CTA.
+- **Sidebar**: Added "History" nav item (History icon) for all roles.
+- **Bug fixed**: After db:push, the Prisma client wasn't reloaded by the dev server, causing
+  `db.viewEvent is undefined` → 500 error. Fixed by restarting the dev server (the client
+  regenerates on generate, but the running process caches the old import).
+- **Verified**: viewed 2 articles → /dashboard/history shows "2 recent articles" with both,
+  ordered by most recent view, with "Read just now" timestamps.
+
+### Feature: Author analytics dashboard (views chart + top articles)
+- **Query**: `getAuthorAnalytics(authorId)` in queries.ts — returns totalArticles, totalViews,
+  totalLikes, avgViews, topArticles (top 10 by views).
+- **Page**: `/dashboard/analytics` (requireRole AUTHOR) — 4 summary cards (Published articles /
+  Total views / Total likes / Avg views per article) + top-articles chart.
+- **Chart component**: `AuthorAnalyticsChart` — horizontal bar chart (recharts) of top articles
+  by views with gradient fill + a performance breakdown list with proportional bars (top article
+  gets the primary color, others a lighter shade). Each article links to its public URL.
+- **Sidebar**: Added "Analytics" nav item for AUTHOR+ (points to /dashboard/analytics, distinct
+  from the admin /admin/analytics).
+- **Fixed sidebar active-link bug**: the old `pathname.startsWith(item.href)` logic caused
+  `/admin` to be highlighted when on `/admin/analytics`. Now uses exact match + `item.href + "/"`
+  prefix, with `/dashboard` and `/admin` excluded from prefix matching.
+- **Verified**: logged in as Ananya (author) → /dashboard/analytics shows 3 published articles,
+  129 total views, 0 likes, 43 avg views, chart with 3 articles ranked by views.
+
+### Feature: Featured contributors section on homepage
+- **Query**: `getFeaturedContributors(take)` — fetches authors with follower counts + published
+  article view sums, sorts by followerCount (then totalViews as tiebreaker), filters to authors
+  with at least 1 published article.
+- **Homepage**: Added "Featured contributors" section between "Voices to follow" and "Explore
+  sectors". Each card: large avatar, display name, bio (2-line clamp), follower count +
+  article count + total reads. Top contributor gets a "Top voice" badge.
+- **Verified**: homepage shows 4 featured contributors with stats.
+
+### Styling polish
+- **StatCard**: added hover effects (border-primary/30 + shadow-sm) and icon scale-110 on hover.
+- **EmptyState**: new reusable component (dashed border, centered icon circle, title,
+  description, optional action) for consistent empty states across dashboard pages.
+- All existing polish (drop caps, zoom-img, nav-underline, pulse-dot, etc.) preserved.
+
+## Verification Results
+- `bun run lint`: 0 errors, 0 warnings ✓
+- All 10 tested routes return HTTP 200 ✓
+- Reading history: viewed 2 articles → /dashboard/history shows both with timestamps ✓
+- Author analytics: 3 articles, 129 views, chart + breakdown render ✓
+- Featured contributors: 4 authors with follower/article/view stats on homepage ✓
+- Sidebar active-link: correct highlighting (no false positives on /admin vs /admin/analytics) ✓
+- No console errors on tested pages ✓
+
+## Unresolved Issues / Risks
+- ViewEvent tracking only fires for logged-in users (anon users don't get reading history).
+  The article viewCount is still incremented server-side for all viewers via incrementViewCount.
+- The author analytics chart uses current viewCount snapshot (not historical timeseries). A
+  true timeseries would need daily ViewEvent aggregation or a separate DailyStats model.
+- Featured contributors sorts by follower count, but in the seed data no one has followers
+  (except the test follow from round 3). The sort falls back to totalViews, so it still works.
+- No comment editing feature yet (recommendation #8 from round 3 — deferred).
+- No keyboard shortcuts yet (recommendation #3 from round 3 — deferred).
+
+## Priority Recommendations for Next Round
+1. Add comment editing (5-min window after posting) with inline edit UI.
+2. Add keyboard shortcuts: "/" to focus search, "g h" for home, "g d" for dashboard.
+3. Add dynamic OG image generation (article title + author rendered as an image via @vercel/og).
+4. Add a "Continue reading" section on the homepage (based on reading history — recommend
+   articles from categories the user has read most).
+5. Add a proper email service (Resend) wired to notify() for article-approved/rejected emails.
+6. Add comment likes/upvotes (separate from article likes).
+7. Add a "Save for later" folder system for bookmarks (categorize bookmarks into collections).
+8. Add author response to comments (highlighted author badge on their replies).

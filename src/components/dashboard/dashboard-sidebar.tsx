@@ -20,6 +20,7 @@ import {
   MessageSquare,
   BarChart3,
   UserCheck,
+  History,
 } from "lucide-react";
 import type { Role } from "@/lib/roles";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -31,8 +32,10 @@ type NavItem = { label: string; href: string; icon: React.ReactNode; roles: Role
 const NAV: NavItem[] = [
   { label: "Dashboard", href: "/dashboard", icon: <LayoutDashboard className="h-4 w-4" />, roles: ["USER", "AUTHOR", "EDITOR", "ADMIN"] },
   { label: "Following", href: "/dashboard/following", icon: <UserCheck className="h-4 w-4" />, roles: ["USER", "AUTHOR", "EDITOR", "ADMIN"] },
+  { label: "History", href: "/dashboard/history", icon: <History className="h-4 w-4" />, roles: ["USER", "AUTHOR", "EDITOR", "ADMIN"] },
   { label: "Bookmarks", href: "/dashboard/bookmarks", icon: <Bookmark className="h-4 w-4" />, roles: ["USER", "AUTHOR", "EDITOR", "ADMIN"] },
   { label: "My Articles", href: "/dashboard/articles", icon: <FileText className="h-4 w-4" />, roles: ["AUTHOR", "EDITOR", "ADMIN"] },
+  { label: "Analytics", href: "/dashboard/analytics", icon: <BarChart3 className="h-4 w-4" />, roles: ["AUTHOR", "EDITOR", "ADMIN"] },
   { label: "Write Article", href: "/dashboard/articles/new", icon: <PenLine className="h-4 w-4" />, roles: ["AUTHOR", "EDITOR", "ADMIN"] },
   { label: "Profile", href: "/dashboard/profile", icon: <User className="h-4 w-4" />, roles: ["USER", "AUTHOR", "EDITOR", "ADMIN"] },
   { label: "Editor Desk", href: "/editor", icon: <Gavel className="h-4 w-4" />, roles: ["EDITOR", "ADMIN"] },
@@ -59,9 +62,9 @@ export function DashboardSidebar({
 
   // Group items
   const groups: { title?: string; items: NavItem[] }[] = [];
-  const authoring = items.filter((n) => ["Dashboard", "Following", "My Articles", "Write Article", "Bookmarks", "Profile"].includes(n.label));
-  const moderation = items.filter((n) => ["Editor Desk", "Comments", "Reports"].includes(n.label));
-  const admin = items.filter((n) => ["Admin Panel", "Analytics", "Users", "Articles", "Categories", "Tags", "Settings", "Audit Log"].includes(n.label));
+  const authoring = items.filter((n) => ["/dashboard", "/dashboard/following", "/dashboard/history", "/dashboard/bookmarks", "/dashboard/articles", "/dashboard/articles/new", "/dashboard/analytics", "/dashboard/profile"].includes(n.href));
+  const moderation = items.filter((n) => ["/editor", "/admin/comments", "/admin/reports"].includes(n.href));
+  const admin = items.filter((n) => ["/admin", "/admin/analytics", "/admin/users", "/admin/articles", "/admin/categories", "/admin/tags", "/admin/settings", "/admin/audit"].includes(n.href));
   if (authoring.length) groups.push({ items: authoring });
   if (moderation.length) groups.push({ title: "Moderation", items: moderation });
   if (admin.length) groups.push({ title: "Administration", items: admin });
@@ -92,7 +95,9 @@ export function DashboardSidebar({
             )}
             <ul className="space-y-0.5">
               {group.items.map((item) => {
-                const active = pathname === item.href || (item.href !== "/dashboard" && pathname.startsWith(item.href));
+                const exact = pathname === item.href;
+                const prefix = !["/dashboard", "/admin"].includes(item.href) && pathname.startsWith(item.href + "/");
+                const active = exact || prefix;
                 return (
                   <li key={item.href}>
                     <Link
