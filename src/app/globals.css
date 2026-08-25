@@ -141,15 +141,79 @@
 }
 
 /* Article body prose styling */
-.prose-editorial { line-height: 1.75; }
+.prose-editorial { line-height: 1.8; font-size: 1.0625rem; }
 .prose-editorial p { @apply text-slate-700; }
+/* Drop cap on the first paragraph of an article body */
+.prose-editorial > p:first-of-type::first-letter {
+  font-family: var(--font-serif), Georgia, serif;
+  font-size: 3.5rem;
+  line-height: 0.85;
+  float: left;
+  padding: 0.25rem 0.6rem 0 0;
+  color: oklch(0.45 0.12 160);
+  font-weight: 700;
+}
+.prose-editorial blockquote {
+  font-family: var(--font-serif), Georgia, serif;
+  font-size: 1.25rem;
+  font-style: italic;
+}
+.prose-editorial h2 {
+  font-family: var(--font-serif), Georgia, serif;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+.prose-editorial h3 {
+  font-family: var(--font-serif), Georgia, serif;
+  font-weight: 700;
+}
+.prose-editorial a {
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.prose-editorial pre {
+  border-left: 3px solid oklch(0.45 0.12 160);
+}
+.prose-editorial img {
+  border-radius: 0.5rem;
+}
 
 /* Subtle hover lift for cards */
 .lift {
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.25s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.25s ease;
 }
 .lift:hover {
-  transform: translateY(-2px);
+  transform: translateY(-3px);
+  box-shadow: 0 10px 30px -10px oklch(0.45 0.12 160 / 0.18);
+}
+
+/* Image zoom-on-hover inside cards */
+.zoom-img {
+  transition: transform 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.group:hover .zoom-img {
+  transform: scale(1.06);
+}
+
+/* Underline grow animation for nav links */
+.nav-underline {
+  position: relative;
+}
+.nav-underline::after {
+  content: "";
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 4px;
+  height: 2px;
+  background: oklch(0.45 0.12 160);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.25s ease;
+}
+.nav-underline:hover::after,
+.nav-underline[data-active="true"]::after {
+  transform: scaleX(1);
 }
 
 /* Reading progress bar */
@@ -167,4 +231,56 @@
 }
 .animate-marquee:hover {
   animation-play-state: paused;
+}
+
+/* Smooth scrolling for in-page anchor jumps */
+html {
+  scroll-behavior: smooth;
+}
+
+/* Selection color */
+::selection {
+  background: oklch(0.45 0.12 160 / 0.2);
+  color: oklch(0.25 0.05 160);
+}
+
+/* Global scrollbar styling (subtle) */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: oklch(0.88 0.008 90);
+  border-radius: 9999px;
+  border: 2px solid var(--background);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: oklch(0.78 0.02 160);
+}
+
+/* Fade-in animation utility */
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animate-fade-in-up {
+  animation: fadeInUp 0.4s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+/* Shimmer skeleton */
+@keyframes shimmer {
+  0% { background-position: -1000px 0; }
+  100% { background-position: 1000px 0; }
+}
+.shimmer {
+  background: linear-gradient(90deg, oklch(0.96 0.004 90) 0%, oklch(0.92 0.004 90) 50%, oklch(0.96 0.004 90) 100%);
+  background-size: 1000px 100%;
+  animation: shimmer 2s infinite linear;
+}
+
+/* Pulse for live/trending dot */
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.6; transform: scale(1.15); }
+}
+.pulse-dot {
+  animation: pulse-dot 2s ease-in-out infinite;
 }

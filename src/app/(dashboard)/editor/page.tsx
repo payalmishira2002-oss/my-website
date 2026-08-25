@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireRole } from "@/lib/session";
 import { db } from "@/lib/db";
 import { ARTICLE_STATUS_META } from "@/lib/roles";
-import { formatRelative } from "@/lib/seo";
+import { TimeAgo } from "@/components/layout/time-ago";
 import { StatCard, PageHeader } from "@/components/dashboard/ui-bits";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -70,7 +70,7 @@ export default async function EditorDeskPage() {
                         <span>·</span>
                         <span>{a.category.name}</span>
                         <span>·</span>
-                        <span>{formatRelative(a.updatedAt)}</span>
+                        <span><TimeAgo date={a.updatedAt} /></span>
                       </div>
                     </div>
                     <Badge variant="outline" className={meta?.color}>{meta?.label}</Badge>

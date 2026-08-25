@@ -4,6 +4,7 @@ import { Clock, Eye } from "lucide-react";
 import { formatDateTime, formatNumber } from "@/lib/seo";
 import type { ArticleWithRelations } from "@/lib/queries";
 import { Badge } from "@/components/ui/badge";
+import { TimeAgo } from "@/components/layout/time-ago";
 
 export function ArticleCard({
   article,
@@ -33,7 +34,7 @@ export function ArticleCard({
               {article.title}
             </h3>
             <p className="mt-1 text-xs text-muted-foreground">
-              {author?.displayName} · {formatRelative(article.publishedAt)}
+              {author?.displayName} · <TimeAgo date={article.publishedAt} />
             </p>
           </div>
         </article>
@@ -78,13 +79,13 @@ export function ArticleCard({
       <Link href={href} className="group relative block overflow-hidden rounded-xl bg-card lift">
         {article.featuredImage ? (
           <div className="relative aspect-[16/10] sm:aspect-[16/9] overflow-hidden">
-            <Image src={article.featuredImage} alt={article.title} fill className="object-cover group-hover:scale-105 transition-transform duration-500" sizes="(max-width: 768px) 100vw, 50vw" priority />
+            <Image src={article.featuredImage} alt={article.title} fill className="object-cover zoom-img" sizes="(max-width: 768px) 100vw, 50vw" priority />
             <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
           </div>
         ) : (
           <div className="relative aspect-[16/10] sm:aspect-[16/9] overflow-hidden bg-gradient-to-br from-primary/30 via-accent to-secondary">
             <div className="absolute inset-0 grid place-items-center">
-              <span className="font-serif text-6xl font-bold text-white/40">{article.category.name[0]}</span>
+              <span className="font-serif text-6xl font-bold text-white/40 transition-transform duration-500 group-hover:scale-110">{article.category.name[0]}</span>
             </div>
             <div className="absolute inset-0 bg-gradient-to-t from-black/70 to-transparent" />
           </div>
@@ -112,16 +113,17 @@ export function ArticleCard({
 
   // default
   return (
-    <Link href={href} className="group block overflow-hidden rounded-xl border border-border bg-card lift hover:shadow-lg">
+    <Link href={href} className="group block overflow-hidden rounded-xl border border-border bg-card lift hover:border-primary/30">
       {article.featuredImage ? (
         <div className="relative aspect-[16/10] overflow-hidden bg-muted">
-          <Image src={article.featuredImage} alt={article.title} fill className="object-cover group-hover:scale-105 transition-transform duration-300" sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw" />
+          <Image src={article.featuredImage} alt={article.title} fill className="object-cover zoom-img" sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw" />
         </div>
       ) : (
         <div className="relative aspect-[16/10] overflow-hidden bg-gradient-to-br from-primary/15 to-accent">
           <div className="absolute inset-0 grid place-items-center">
-            <span className="font-serif text-5xl font-bold text-primary/60">{article.category.name[0]}</span>
+            <span className="font-serif text-5xl font-bold text-primary/60 transition-transform duration-500 group-hover:scale-110">{article.category.name[0]}</span>
           </div>
+          <div className="absolute inset-0 bg-gradient-to-t from-black/10 to-transparent" />
         </div>
       )}
       <div className="p-4 sm:p-5">
@@ -143,15 +145,4 @@ export function ArticleCard({
       </div>
     </Link>
   );
-}
-
-function formatRelative(date: Date | string | null | undefined): string {
-  if (!date) return "";
-  const d = typeof date === "string" ? new Date(date) : date;
-  const diff = Date.now() - d.getTime();
-  const day = Math.floor(diff / 86400000);
-  if (day < 1) return "today";
-  if (day < 2) return "yesterday";
-  if (day < 7) return `${day}d ago`;
-  return formatDateTime(d);
 }

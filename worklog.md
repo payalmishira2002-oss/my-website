@@ -182,3 +182,132 @@ Stage Summary:
 - Seed logins: admin@editorial.test/admin1234, editor@editorial.test/editor1234,
   ananya@editorial.test/author1234, reader@editorial.test/reader1234.
 - No remaining runtime errors in browser console after fixes.
+
+---
+Task ID: 7
+Agent: cron-reviewer (round 1)
+Task: QA verification + bug fixes + styling improvements + new features (notifications, comment moderation, analytics)
+
+## Current Project Status Assessment
+The platform was in a stable, functional state from the previous round (full stack: auth, roles,
+article workflow, comments, likes, bookmarks, reports, admin, SEO infra). QA via agent-browser
+revealed 2 real bugs and several enhancement opportunities. After fixes, the platform is now
+more polished and has 3 new feature areas.
+
+## Work Completed This Round
+
+### Bug fixes (QA-driven)
+1. **Category page aggregation bug** (src/app/[...slug]/page.tsx)
+   - Parent category pages (e.g. /business) showed "No articles" even though child subcategory
+     (/business/startups) had articles. The query only matched `categoryId: category.id`.
+   - FIX: now aggregates articles from the category AND all its descendant subcategories using
+     `categoryId: { in: [parent.id, ...childIds] }`. Verified: /business now shows the 3
+     Startups articles.
+   - Also removed dead `getArticleBySlug("")` no-op call that was in Promise.all.
+2. **Hydration mismatch on dashboard pages** (server components using formatRelative)
+   - `formatRelative()` calls `Date.now()` which differs between server-render and client-hydrate,
+     causing "A tree hydrated but some attributes of the server rendered HTML didn't match"
+     console errors on /dashboard, /editor, /admin.
+   - FIX: built new `<TimeAgo>` client component (src/components/layout/time-ago.tsx) that
+     renders a stable absolute date on the server and switches to relative ("2h ago") after
+     mount, with `suppressHydrationWarning` + a 60s refresh interval.
+   - Replaced all `formatRelative()` calls in SERVER components (dashboard/page, editor/page,
+     admin/page, article-card.tsx) with `<TimeAgo date={...} />`. Client components kept using
+     formatRelative directly (no SSR mismatch there).
+   - Removed dead local `formatRelative` function from article-card.tsx.
+
+### Styling improvements (globals.css + components)
+- Added **drop cap** on first paragraph of article body (.prose-editorial > p:first-of-type::first-letter)
+- Refined article typography: serif headings in body, italic serif blockquotes, thicker underlines
+- Enhanced `.lift` hover: cubic-bezier easing + emerald-tinted shadow on hover
+- New `.zoom-img` class for smooth image zoom on card hover (replaced inline scale-105)
+- New `.nav-underline` animated underline for header nav links
+- New `.pulse-dot` animation for the Trending badge (replaced static Flame icon)
+- New `.animate-fade-in-up` and `.shimmer` skeleton utilities
+- Global scrollbar styling (subtle, themed)
+- `::selection` color (emerald tint)
+- `scroll-behavior: smooth` for in-page anchors
+- ArticleCard: image zoom-on-hover, gradient overlay on placeholder cards, hover-border-color change
+- TrendingBar: animated pulse dot instead of static icon
+
+### New feature: Notifications dropdown (header)
+- New component: src/components/layout/notifications-bell.tsx
+  - Bell icon with unread-count badge (destructive red pill)
+  - Popover opens on click, fetches /api/admin/notifications
+  - Lists notifications with title, message, relative time, unread dot
+  - "Mark all read" button calls PATCH /api/admin/notifications
+  - Empty state: "You're all caught up." with bell icon
+  - Loading skeletons while fetching
+- Wired into SiteHeader (src/components/layout/site-header.tsx):
+  - Server-side fetches unread count via db.notification.count
+  - Passes initialUnread to the client bell (avoids hydration flash)
+  - Shows only for logged-in users, between Search and account dropdown
+
+### New feature: Comment moderation queue (editor/admin)
+- New API: src/app/api/admin/comments/route.ts
+  - GET with ?status=PENDING|APPROVED|REJECTED|SPAM|ALL
+  - Returns comments with user + article relations + status counts
+- New page: src/app/(dashboard)/admin/comments/page.tsx (requireRole EDITOR)
+- New component: src/components/dashboard/comments-moderation.tsx
+  - Tabbed interface (Pending/Approved/Rejected/Spam/All) with live counts
+  - Each comment: avatar, author, email, status badge, timestamp, content, "On: article" link
+  - Actions: Approve / Reject / Mark spam / Delete (with toast feedback)
+  - Empty state with MessageSquare icon
+- Added "Comments" nav item to dashboard sidebar (Modération group, EDITOR+)
+
+### New feature: Admin Analytics with charts (recharts)
+- New page: src/app/(dashboard)/admin/analytics/page.tsx (requireRole ADMIN)
+  - Server-side computes 30-day timeseries (articles/views/likes per day)
+  - Articles-per-category breakdown
+  - Status distribution
+  - Top 10 articles by views
+- New component: src/components/dashboard/analytics-charts.tsx
+  - 4 summary cards (articles/views/likes/avg-views with colored icon circles)
+  - Area chart: 30-day publishing activity (views + articles, gradient fills)
+  - Horizontal bar chart: articles by category
+  - Donut pie chart: status distribution with legend + custom colors
+  - Top articles table with rank, title, category, views, likes
+- Added "Analytics" nav item to dashboard sidebar (Administration group, ADMIN)
+- All charts use recharts (already in package.json), oklch colors matching theme
+
+## Verification Results
+- agent-browser QA:
+  - Homepage: no console errors, trending bar with pulse dot ✓
+  - /business: now shows 3 Startups articles (was empty) ✓
+  - Login as admin → /dashboard: NO hydration errors (was erroring before) ✓
+  - /editor: no hydration errors ✓
+  - /admin: no hydration errors ✓
+  - Notifications bell: renders, popover opens, shows "all caught up" ✓
+  - /admin/comments: tabs + counts load, empty state shows ✓
+  - /admin/analytics: all 4 chart sections render, no errors ✓
+  - Article page: no errors ✓
+- VLM screenshot review of /admin/analytics: "charts rendering with visible data, clean
+  editorial layout, no visible bugs" ✓
+- VLM screenshot review of homepage: "trending bar with animated green dot, well-styled
+  cards, professional editorial design, no bugs" ✓
+- All 16 public routes return HTTP 200 ✓
+- `bun run lint`: 0 errors, 0 warnings ✓
+
+## Unresolved Issues / Risks
+- Notifications only generate on article status changes (approve/reject/publish). No
+  notification is sent on comment replies yet — could be added in a future round by
+  calling notify() in the comments POST API when there's a parentId.
+- The analytics timeseries only includes data for the last 30 days. Older articles' views
+  are not reflected in the chart (but are in the top-articles table). Acceptable for MVP.
+- Comment count badges in sidebar don't update in real-time (would need polling or
+  websocket). Manual refresh updates them.
+- Dark mode is wired (ThemeProvider in providers) but the editorial theme is optimized
+  for light mode. A future round could add a proper dark theme color palette.
+
+## Priority Recommendations for Next Round
+1. Add comment-reply notifications (notify parent comment author on reply)
+2. Add a "Reading list" / continue-reading feature based on bookmarks + view history
+3. Improve the article editor with a toolbar (bold/italic/heading/link buttons that
+   insert markdown at cursor) — currently markdown is hand-typed
+4. Add tag-based "related articles" section to article pages (currently only same-category
+   + same-author)
+5. Add a proper dark theme palette and a theme toggle in the header
+6. Add image generation for article hero images via the image-generation skill (for
+   authors without their own images)
+7. Add email-style weekly digest (cron + email service) — architecture is ready
+8. Add search filters (by date range, by category) on the /search page

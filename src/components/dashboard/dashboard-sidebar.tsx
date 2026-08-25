@@ -17,6 +17,8 @@ import {
   Flag,
   ExternalLink,
   Gavel,
+  MessageSquare,
+  BarChart3,
 } from "lucide-react";
 import type { Role } from "@/lib/roles";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -32,8 +34,10 @@ const NAV: NavItem[] = [
   { label: "Write Article", href: "/dashboard/articles/new", icon: <PenLine className="h-4 w-4" />, roles: ["AUTHOR", "EDITOR", "ADMIN"] },
   { label: "Profile", href: "/dashboard/profile", icon: <User className="h-4 w-4" />, roles: ["USER", "AUTHOR", "EDITOR", "ADMIN"] },
   { label: "Editor Desk", href: "/editor", icon: <Gavel className="h-4 w-4" />, roles: ["EDITOR", "ADMIN"] },
+  { label: "Comments", href: "/admin/comments", icon: <MessageSquare className="h-4 w-4" />, roles: ["EDITOR", "ADMIN"] },
   { label: "Reports", href: "/admin/reports", icon: <Flag className="h-4 w-4" />, roles: ["EDITOR", "ADMIN"] },
   { label: "Admin Panel", href: "/admin", icon: <ShieldCheck className="h-4 w-4" />, roles: ["ADMIN"] },
+  { label: "Analytics", href: "/admin/analytics", icon: <BarChart3 className="h-4 w-4" />, roles: ["ADMIN"] },
   { label: "Users", href: "/admin/users", icon: <Users className="h-4 w-4" />, roles: ["ADMIN"] },
   { label: "Articles", href: "/admin/articles", icon: <FileText className="h-4 w-4" />, roles: ["ADMIN"] },
   { label: "Categories", href: "/admin/categories", icon: <FolderTree className="h-4 w-4" />, roles: ["ADMIN"] },
@@ -54,8 +58,8 @@ export function DashboardSidebar({
   // Group items
   const groups: { title?: string; items: NavItem[] }[] = [];
   const authoring = items.filter((n) => ["Dashboard", "My Articles", "Write Article", "Bookmarks", "Profile"].includes(n.label));
-  const moderation = items.filter((n) => ["Editor Desk", "Reports"].includes(n.label));
-  const admin = items.filter((n) => ["Admin Panel", "Users", "Articles", "Categories", "Tags", "Settings", "Audit Log"].includes(n.label));
+  const moderation = items.filter((n) => ["Editor Desk", "Comments", "Reports"].includes(n.label));
+  const admin = items.filter((n) => ["Admin Panel", "Analytics", "Users", "Articles", "Categories", "Tags", "Settings", "Audit Log"].includes(n.label));
   if (authoring.length) groups.push({ items: authoring });
   if (moderation.length) groups.push({ title: "Moderation", items: moderation });
   if (admin.length) groups.push({ title: "Administration", items: admin });

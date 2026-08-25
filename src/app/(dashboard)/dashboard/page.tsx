@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { requireAuth } from "@/lib/session";
 import { getAuthorForUser, getDashboardStats, getArticlesByAuthor, getActiveCategories } from "@/lib/queries";
 import { ARTICLE_STATUS_META } from "@/lib/roles";
-import { formatDateTime, formatNumber, formatRelative } from "@/lib/seo";
+import { formatDateTime, formatNumber } from "@/lib/seo";
+import { TimeAgo } from "@/components/layout/time-ago";
 import { StatCard, PageHeader } from "@/components/dashboard/ui-bits";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -92,7 +93,7 @@ export default async function DashboardHome() {
                         <div className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
                           <span>{a.category.name}</span>
                           <span>·</span>
-                          <span>Updated {formatRelative(a.updatedAt)}</span>
+                          <span>Updated <TimeAgo date={a.updatedAt} /></span>
                           {a.status === "PUBLISHED" && (
                             <>
                               <span>·</span>
@@ -125,7 +126,7 @@ export default async function DashboardHome() {
               {bookmarks.map((b) => (
                 <div key={b.id} className="py-3">
                   <Link href={`/${b.article.category.slug}/${b.article.slug}`} className="font-medium hover:text-primary line-clamp-1">{b.article.title}</Link>
-                  <p className="mt-0.5 text-xs text-muted-foreground">by {b.article.author.displayName} · saved {formatRelative(b.createdAt)}</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">by {b.article.author.displayName} · saved <TimeAgo date={b.createdAt} /></p>
                 </div>
               ))}
             </div>

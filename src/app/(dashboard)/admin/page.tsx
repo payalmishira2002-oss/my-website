@@ -5,7 +5,8 @@ import { StatCard, PageHeader } from "@/components/dashboard/ui-bits";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Users, FileText, CheckCircle2, Clock, MessageSquare, FolderTree, Flag, Send, TrendingUp, ShieldCheck } from "lucide-react";
-import { formatRelative, formatNumber } from "@/lib/seo";
+import { formatNumber } from "@/lib/seo";
+import { TimeAgo } from "@/components/layout/time-ago";
 
 export const metadata = { title: "Admin", robots: { index: false, follow: false } };
 
@@ -106,7 +107,7 @@ export default async function AdminPage() {
                   <p className="text-xs text-muted-foreground">{u.email}</p>
                 </div>
                 <div className="flex items-center gap-3">
-                  <span className="text-xs text-muted-foreground">{formatRelative(u.createdAt)}</span>
+                  <span className="text-xs text-muted-foreground"><TimeAgo date={u.createdAt} /></span>
                   <span className="rounded-full bg-secondary px-2 py-0.5 text-xs font-medium">{u.role}</span>
                 </div>
               </div>

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Search, Menu, PenLine, User as UserIcon, LayoutDashboard, LogOut } from "lucide-react";
 import { getActiveCategories } from "@/lib/queries";
 import { getCurrentUser } from "@/lib/session";
+import { db } from "@/lib/db";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -12,11 +13,15 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { MobileNav } from "@/components/layout/mobile-nav";
+import { NotificationsBell } from "@/components/layout/notifications-bell";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import type { SiteSettings } from "@prisma/client";
 
 export async function SiteHeader({ settings }: { settings: SiteSettings | null }) {
   const [categories, user] = await Promise.all([getActiveCategories(), getCurrentUser()]);
+  const unreadCount = user
+    ? await db.notification.count({ where: { userId: user.id, isRead: false } }).catch(() => 0)
+    : 0;
 
   const topCategories = categories.filter((c) => !c.parentId).slice(0, 8);
 
@@ -42,7 +47,7 @@ export async function SiteHeader({ settings }: { settings: SiteSettings | null }
             <Link
               key={c.id}
               href={`/${c.slug}`}
-              className="px-3 py-2 text-sm font-medium text-foreground/80 hover:text-primary hover:bg-accent/50 rounded-md transition-colors"
+              className="nav-underline px-3 py-2 text-sm font-medium text-foreground/80 hover:text-primary transition-colors"
             >
               {c.name}
             </Link>
@@ -57,6 +62,9 @@ export async function SiteHeader({ settings }: { settings: SiteSettings | null }
             <Search className="h-5 w-5" />
           </Link>
         </Button>
+
+        {/* Notifications (logged-in only) */}
+        {user && <NotificationsBell initialUnread={unreadCount} />}
 
         {/* Auth area */}
         {user ? (

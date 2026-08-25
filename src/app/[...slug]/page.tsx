@@ -125,16 +125,19 @@ async function CategoryView({
   category: Awaited<ReturnType<typeof getCategoryBySlug>> & object;
   parent?: { slug: string; name: string };
 }) {
-  const [featured, articles, allCategories] = await Promise.all([
-    getArticleBySlug("").catch(() => null),
-    db.article.findMany({
-      where: { status: "PUBLISHED", categoryId: category.id },
-      include: { author: true, category: true, tags: { include: { tag: true } } },
-      orderBy: { publishedAt: "desc" },
-      take: 12,
-    }),
-    getActiveCategories(),
-  ]);
+  const allCategories = await getActiveCategories();
+  // Aggregate: include this category AND all its descendant subcategories
+  const childCategoryIds = allCategories
+    .filter((c) => c.parentId === category.id)
+    .map((c) => c.id);
+  const categoryIds = [category.id, ...childCategoryIds];
+
+  const articles = await db.article.findMany({
+    where: { status: "PUBLISHED", categoryId: { in: categoryIds } },
+    include: { author: true, category: true, tags: { include: { tag: true } } },
+    orderBy: { publishedAt: "desc" },
+    take: 12,
+  });
 
   const children = allCategories.filter((c) => c.parentId === category.id);
   const siblings = parent ? allCategories.filter((c) => c.parentId === parent.id && c.id !== category.id) : [];
