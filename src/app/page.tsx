@@ -1,0 +1,206 @@
+import Link from "next/link";
+import { ArrowRight, Sparkles, TrendingUp, Mail } from "lucide-react";
+import {
+  getFeaturedArticles,
+  getLatestArticles,
+  getTrendingArticles,
+  getMostRead,
+  getEditorPicks,
+  getPopularAuthors,
+  getActiveCategories,
+  getPublishedArticles,
+} from "@/lib/queries";
+import { ArticleCard } from "@/components/article/article-card";
+import { Button } from "@/components/ui/button";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { JsonLdWebsite } from "@/components/seo";
+import { formatNumber } from "@/lib/seo";
+import { NewsletterForm } from "@/components/article/newsletter-form";
+import { getSiteSettings } from "@/lib/seo";
+
+export default async function HomePage() {
+  const [featured, latest, trending, mostRead, editorPicks, popularAuthors, categories, settings] = await Promise.all([
+    getFeaturedArticles(5),
+    getLatestArticles(9),
+    getTrendingArticles(6),
+    getMostRead(5),
+    getEditorPicks(4),
+    getPopularAuthors(5),
+    getActiveCategories(),
+    getSiteSettings(),
+  ]);
+
+  const hero = featured[0];
+  const heroSide = featured.slice(1, 4);
+  const topCategories = categories.filter((c) => !c.parentId).slice(0, 6);
+
+  return (
+    <>
+      <JsonLdWebsite />
+
+      {/* HERO */}
+      <section className="border-b border-border bg-gradient-to-b from-secondary/40 to-background">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 lg:py-12">
+          <div className="grid gap-6 lg:grid-cols-3">
+            {/* Main hero article */}
+            {hero && (
+              <div className="lg:col-span-2">
+                <ArticleCard article={hero} variant="featured" />
+              </div>
+            )}
+            {/* Side stack */}
+            <div className="flex flex-col gap-4">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary">
+                <Sparkles className="h-4 w-4" /> Editor's picks
+              </div>
+              {heroSide.map((a) => (
+                <ArticleCard key={a.id} article={a} variant="compact" />
+              ))}
+              {editorPicks[0] && (
+                <Link href={`/${editorPicks[0].category.slug}/${editorPicks[0].slug}`} className="group mt-2 block rounded-lg border border-border bg-card p-4 lift">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-primary">Must read</p>
+                  <h3 className="mt-1 font-serif text-base font-bold leading-snug group-hover:text-primary line-clamp-2">
+                    {editorPicks[0].title}
+                  </h3>
+                </Link>
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* MAIN GRID */}
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-10 lg:py-14">
+        <div className="grid gap-10 lg:grid-cols-3">
+          {/* Latest articles - main column */}
+          <div className="lg:col-span-2">
+            <div className="flex items-center justify-between border-b border-border pb-3 mb-6">
+              <h2 className="font-serif text-2xl font-bold">Latest stories</h2>
+              <Button asChild variant="ghost" size="sm" className="text-primary">
+                <Link href="/search">View all <ArrowRight className="ml-1 h-4 w-4" /></Link>
+              </Button>
+            </div>
+            <div className="grid gap-6 sm:grid-cols-2">
+              {latest.map((a) => (
+                <ArticleCard key={a.id} article={a} />
+              ))}
+            </div>
+          </div>
+
+          {/* Sidebar */}
+          <aside className="space-y-8">
+            {/* Trending */}
+            <div>
+              <div className="flex items-center gap-2 border-b border-border pb-3 mb-4">
+                <TrendingUp className="h-5 w-5 text-primary" />
+                <h3 className="font-serif text-lg font-bold">Trending now</h3>
+              </div>
+              <ol className="space-y-4">
+                {trending.slice(0, 5).map((a, i) => (
+                  <li key={a.id} className="flex gap-3">
+                    <span className="font-serif text-2xl font-bold text-primary/40 leading-none">{i + 1}</span>
+                    <div className="min-w-0">
+                      <Link href={`/${a.category.slug}/${a.slug}`} className="group">
+                        <h4 className="text-sm font-semibold leading-snug group-hover:text-primary line-clamp-2">{a.title}</h4>
+                        <p className="mt-1 text-xs text-muted-foreground">{a.author.displayName} · {a.readingTime}m read</p>
+                      </Link>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </div>
+
+            {/* Most read */}
+            <div className="rounded-xl border border-border bg-secondary/30 p-5">
+              <h3 className="font-serif text-lg font-bold mb-4">Most read this week</h3>
+              <div className="space-y-4">
+                {mostRead.slice(0, 4).map((a) => (
+                  <ArticleCard key={a.id} article={a} variant="compact" />
+                ))}
+              </div>
+            </div>
+
+            {/* Newsletter */}
+            <div className="rounded-xl bg-primary p-5 text-primary-foreground">
+              <Mail className="h-6 w-6 mb-2" />
+              <h3 className="font-serif text-lg font-bold">The weekly brief</h3>
+              <p className="mt-1 text-sm text-primary-foreground/80">
+                One email. The stories that mattered, in context. No noise.
+              </p>
+              <NewsletterForm />
+            </div>
+          </aside>
+        </div>
+
+        {/* Category sections */}
+        <div className="mt-16 space-y-12">
+          {topCategories.slice(0, 4).map(async (cat) => {
+            const catArticles = await getPublishedArticles({ categoryId: cat.id, take: 4, orderBy: "newest" });
+            if (catArticles.length === 0) return null;
+            return (
+              <section key={cat.id}>
+                <div className="flex items-end justify-between border-b border-border pb-3 mb-6">
+                  <div>
+                    <h2 className="font-serif text-2xl font-bold">{cat.name}</h2>
+                    {cat.description && <p className="mt-1 text-sm text-muted-foreground line-clamp-1">{cat.description}</p>}
+                  </div>
+                  <Button asChild variant="outline" size="sm">
+                    <Link href={`/${cat.slug}`}>More in {cat.name} <ArrowRight className="ml-1 h-4 w-4" /></Link>
+                  </Button>
+                </div>
+                <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+                  {catArticles.map((a) => (
+                    <ArticleCard key={a.id} article={a} />
+                  ))}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+
+        {/* Popular authors */}
+        {popularAuthors.length > 0 && (
+          <section className="mt-16">
+            <div className="flex items-end justify-between border-b border-border pb-3 mb-6">
+              <h2 className="font-serif text-2xl font-bold">Voices to follow</h2>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {popularAuthors.map((author) => (
+                <Link key={author.id} href={`/author/${author.slug}`} className="group rounded-xl border border-border bg-card p-5 lift">
+                  <div className="flex items-center gap-3">
+                    <Avatar className="h-12 w-12">
+                      <AvatarImage src={author.profileImage || undefined} alt={author.displayName} />
+                      <AvatarFallback className="bg-primary/10 text-primary font-serif font-bold">
+                        {author.displayName.charAt(0)}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="min-w-0">
+                      <h3 className="font-serif font-bold truncate group-hover:text-primary">{author.displayName}</h3>
+                      <p className="text-xs text-muted-foreground">{author.articleCount} articles · {formatNumber(author.totalViews)} reads</p>
+                    </div>
+                  </div>
+                  {author.bio && <p className="mt-3 text-sm text-muted-foreground line-clamp-2">{author.bio}</p>}
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Explore sectors */}
+        <section className="mt-16">
+          <div className="flex items-end justify-between border-b border-border pb-3 mb-6">
+            <h2 className="font-serif text-2xl font-bold">Explore sectors</h2>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            {topCategories.map((cat) => (
+              <Link key={cat.id} href={`/${cat.slug}`} className="group rounded-lg border border-border bg-card p-4 lift">
+                <h3 className="font-serif font-bold group-hover:text-primary">{cat.name}</h3>
+                <p className="mt-1 text-xs text-muted-foreground line-clamp-2">{cat.description}</p>
+              </Link>
+            ))}
+          </div>
+        </section>
+      </div>
+    </>
+  );
+}

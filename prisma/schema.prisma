@@ -1,0 +1,344 @@
+// Publishing Platform — Prisma schema
+// NOTE: This environment uses SQLite. The schema is written so it migrates
+// 1:1 to PostgreSQL (Supabase) later: enums become string columns, JSON
+// fields become Json, cuid ids become uuid @default(uuid()).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------- Roles ----------------
+// SQLite has no enums -> stored as String with app-level validation.
+// Values: USER | AUTHOR | EDITOR | ADMIN
+
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  name          String?
+  username      String?  @unique
+  // Credentials provider stores bcrypt hash here.
+  passwordHash  String?
+  role          String   @default("USER") // USER | AUTHOR | EDITOR | ADMIN
+  status        String   @default("ACTIVE") // ACTIVE | SUSPENDED | BANNED
+  image         String?
+  bio           String?
+  website       String?
+  socialLinks   String?  // JSON string: {twitter, linkedin, github...}
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  profile       Profile?
+  author        Author?
+  comments      Comment[]
+  likes         Like[]
+  bookmarks     Bookmark[]
+  reports       Report[]     @relation("ReportReporter")
+  reportsHandled Report[]    @relation("ReportHandler")
+  media         Media[]
+  notifications Notification[]
+  auditLogs     AuditLog[]
+  sessions      Session[]
+  accounts      Account[]
+
+  @@index([role])
+  @@index([status])
+}
+
+model Profile {
+  id        String  @id @default(cuid())
+  userId    String  @unique
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expertise String?
+  location  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// Author profile — created when a user is promoted to AUTHOR.
+// Separated from User so an author can have a public persona distinct
+// from their login account (pen name, etc.).
+model Author {
+  id           String   @id @default(cuid())
+  userId       String   @unique
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  displayName  String
+  slug         String   @unique
+  bio          String?
+  profileImage String?
+  expertise    String?  // comma-separated list
+  socialLinks  String?  // JSON
+  status       String   @default("ACTIVE") // ACTIVE | INACTIVE
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  articles     Article[]
+
+  @@index([slug])
+  @@index([status])
+}
+
+model Category {
+  id            String     @id @default(cuid())
+  name          String
+  slug          String     @unique
+  description   String?
+  parentId      String?
+  parent        Category?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children      Category[] @relation("CategoryTree")
+  image         String?
+  status        String     @default("ACTIVE") // ACTIVE | HIDDEN
+  sortOrder     Int        @default(0)
+  seoTitle      String?
+  seoDescription String?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  articles      Article[]
+
+  @@index([slug])
+  @@index([parentId])
+  @@index([status])
+}
+
+model Tag {
+  id          String    @id @default(cuid())
+  name        String
+  slug        String    @unique
+  description String?
+  createdAt   DateTime  @default(now())
+
+  articles    ArticleTag[]
+
+  @@index([slug])
+}
+
+model Article {
+  id               String    @id @default(cuid())
+  title            String
+  slug             String    @unique
+  excerpt          String?
+  content          String    // markdown
+  contentHtml      String?   // cached rendered HTML for SSR
+  featuredImage    String?
+  authorId         String
+  author           Author    @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  categoryId       String
+  category         Category  @relation(fields: [categoryId], references: [id])
+  status           String    @default("DRAFT")
+  // DRAFT | SUBMITTED | UNDER_REVIEW | APPROVED | SCHEDULED | PUBLISHED | REJECTED
+  publishedAt      DateTime?
+  scheduledAt      DateTime?
+  rejectedReason   String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  readingTime      Int       @default(1)
+  viewCount        Int       @default(0)
+  likeCount        Int       @default(0)
+  commentCount     Int       @default(0)
+
+  // SEO
+  seoTitle         String?
+  seoDescription   String?
+  canonicalUrl     String?
+  ogTitle          String?
+  ogDescription    String?
+  ogImage          String?
+
+  // Editorial flags
+  isFeatured       Boolean   @default(false)
+  isTrending       Boolean   @default(false)
+  isEditorPick     Boolean   @default(false)
+
+  // Rich content blocks (JSON string): { takeaways:[], faq:[], sources:[], toc:[] }
+  takeaways        String?
+  faq              String?
+  sources          String?
+
+  tags             ArticleTag[]
+  comments         Comment[]
+  likes            Like[]
+  bookmarks        Bookmark[]
+  reports          Report[]
+
+  @@index([slug])
+  @@index([status])
+  @@index([publishedAt])
+  @@index([authorId])
+  @@index([categoryId])
+  @@index([isFeatured])
+  @@index([isTrending])
+}
+
+model ArticleTag {
+  articleId String
+  tagId     String
+  article   Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  tag       Tag     @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([articleId, tagId])
+  @@index([tagId])
+}
+
+model Comment {
+  id        String    @id @default(cuid())
+  articleId String
+  article   Article   @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parentId  String?
+  parent    Comment?  @relation("CommentTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children  Comment[] @relation("CommentTree")
+  content   String
+  status    String    @default("PENDING") // PENDING | APPROVED | REJECTED | SPAM
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([articleId])
+  @@index([userId])
+  @@index([status])
+  @@index([parentId])
+}
+
+model Like {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  articleId String
+  article   Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, articleId])
+  @@index([articleId])
+}
+
+model Bookmark {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  articleId String
+  article   Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, articleId])
+  @@index([articleId])
+}
+
+model Report {
+  id          String   @id @default(cuid())
+  articleId   String?
+  article     Article? @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  reportedBy  String
+  reporter    User     @relation("ReportReporter", fields: [reportedBy], references: [id], onDelete: Cascade)
+  handledBy   String?
+  handler     User?    @relation("ReportHandler", fields: [handledBy], references: [id])
+  reason      String   // SPAM | INCORRECT_INFO | COPYRIGHT | OFFENSIVE | OTHER
+  description String?
+  status      String   @default("OPEN") // OPEN | REVIEWING | RESOLVED | DISMISSED
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([articleId])
+  @@index([status])
+}
+
+model Media {
+  id         String   @id @default(cuid())
+  uploadedBy String
+  uploader   User     @relation(fields: [uploadedBy], references: [id], onDelete: Cascade)
+  fileUrl    String
+  fileName   String
+  fileType   String
+  fileSize   Int
+  altText    String?
+  caption    String?
+  createdAt  DateTime @default(now())
+
+  @@index([uploadedBy])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String   // ARTICLE_APPROVED | ARTICLE_REJECTED | COMMENT_REPLY | etc
+  title     String
+  message   String
+  link      String?
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, isRead])
+}
+
+model SiteSettings {
+  id                  String   @id @default("singleton")
+  siteName            String   @default("The Editorial")
+  siteDescription     String   @default("A modern multi-sector publishing platform.")
+  logo                String?
+  favicon             String?
+  defaultSeoTitle     String   @default("The Editorial — Insights across Business, Tech & More")
+  defaultSeoDescription String @default("Independent reporting and analysis across business, finance, technology, career and lifestyle.")
+  socialLinks         String?  // JSON
+  contactEmail        String   @default("hello@example.com")
+  footerText          String   @default("© The Editorial. All rights reserved.")
+  postsPerPage        Int      @default(9)
+  updatedAt           DateTime @updatedAt
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  action    String   // ARTICLE_APPROVED | USER_BANNED | CATEGORY_DELETED ...
+  targetType String? // ARTICLE | USER | CATEGORY ...
+  targetId  String?
+  metadata  String?  // JSON
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+}
+
+// ---------------- NextAuth models ----------------
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
