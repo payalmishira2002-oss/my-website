@@ -32,6 +32,17 @@ import {
   Upload,
   Link2,
   Clock,
+  Bold,
+  Italic,
+  Heading2,
+  Heading3,
+  List,
+  ListOrdered,
+  Quote,
+  Code,
+  Link as LinkIcon,
+  Image as ImageIcon,
+  Minus,
 } from "lucide-react";
 import Link from "next/link";
 
@@ -91,6 +102,88 @@ export function ArticleEditor({
   const [lastSaved, setLastSaved] = useState<Date | null>(null);
   const [articleId, setArticleId] = useState(initial?.id || null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  // Markdown toolbar: insert/replace text at cursor position.
+  const insertMarkdown = useCallback((before: string, after: string = "", placeholder: string = "") => {
+    const ta = textareaRef.current;
+    if (!ta) return;
+    const start = ta.selectionStart;
+    const end = ta.selectionEnd;
+    const selectedText = content.slice(start, end) || placeholder;
+    const newText = content.slice(0, start) + before + selectedText + after + content.slice(end);
+    setContent(newText);
+    // Restore cursor/selection after React re-renders.
+    requestAnimationFrame(() => {
+      ta.focus();
+      const newStart = start + before.length;
+      const newEnd = newStart + selectedText.length;
+      ta.setSelectionRange(newStart, newEnd);
+    });
+  }, [content]);
+
+  // Insert a line-prefix markdown (e.g. "## " or "- " or "> ") at line start.
+  const insertLinePrefix = useCallback((prefix: string) => {
+    const ta = textareaRef.current;
+    if (!ta) return;
+    const start = ta.selectionStart;
+    const lineStart = content.lastIndexOf("\n", start - 1) + 1;
+    const newText = content.slice(0, lineStart) + prefix + content.slice(lineStart);
+    setContent(newText);
+    requestAnimationFrame(() => {
+      ta.focus();
+      ta.setSelectionRange(start + prefix.length, start + prefix.length);
+    });
+  }, [content]);
+
+  // Insert a horizontal rule on its own line.
+  const insertHr = useCallback(() => {
+    const ta = textareaRef.current;
+    if (!ta) return;
+    const start = ta.selectionStart;
+    const insert = "\n\n---\n\n";
+    const newText = content.slice(0, start) + insert + content.slice(start);
+    setContent(newText);
+    requestAnimationFrame(() => {
+      ta.focus();
+      ta.setSelectionRange(start + insert.length, start + insert.length);
+    });
+  }, [content]);
+
+  // Insert a link at cursor.
+  const insertLink = useCallback(() => {
+    const url = window.prompt("Enter URL:", "https://");
+    if (!url) return;
+    const ta = textareaRef.current;
+    if (!ta) return;
+    const start = ta.selectionStart;
+    const end = ta.selectionEnd;
+    const selectedText = content.slice(start, end) || "link text";
+    const insert = `[${selectedText}](${url})`;
+    const newText = content.slice(0, start) + insert + content.slice(end);
+    setContent(newText);
+    requestAnimationFrame(() => {
+      ta.focus();
+      ta.setSelectionRange(start + insert.length, start + insert.length);
+    });
+  }, [content]);
+
+  // Insert an image at cursor (URL prompt). Upload goes through the sidebar upload button.
+  const insertImageAtCursor = useCallback(() => {
+    const url = window.prompt("Image URL:", "https://");
+    if (!url) return;
+    const alt = window.prompt("Alt text (describe the image):", "") || "";
+    const ta = textareaRef.current;
+    if (!ta) return;
+    const start = ta.selectionStart;
+    const insert = `\n\n![${alt}](${url})\n\n`;
+    const newText = content.slice(0, start) + insert + content.slice(start);
+    setContent(newText);
+    requestAnimationFrame(() => {
+      ta.focus();
+      ta.setSelectionRange(start + insert.length, start + insert.length);
+    });
+  }, [content]);
 
   const readingTime = calculateReadingTime(content);
   const wordCount = content.trim() ? content.trim().split(/\s+/).length : 0;
@@ -315,13 +408,31 @@ export function ArticleEditor({
                     <Label htmlFor="content" className="text-xs text-muted-foreground">Content (Markdown)</Label>
                     <span className="text-xs text-muted-foreground">{wordCount} words · {readingTime} min read</span>
                   </div>
+                  {/* Markdown toolbar */}
+                  <div className="flex flex-wrap items-center gap-0.5 rounded-t-md border border-b-0 border-border bg-secondary/40 px-1.5 py-1">
+                    <ToolbarButton title="Heading 2" onClick={() => insertLinePrefix("## ")}><Heading2 className="h-4 w-4" /></ToolbarButton>
+                    <ToolbarButton title="Heading 3" onClick={() => insertLinePrefix("### ")}><Heading3 className="h-4 w-4" /></ToolbarButton>
+                    <ToolbarDivider />
+                    <ToolbarButton title="Bold" onClick={() => insertMarkdown("**", "**", "bold text")}><Bold className="h-4 w-4" /></ToolbarButton>
+                    <ToolbarButton title="Italic" onClick={() => insertMarkdown("*", "*", "italic text")}><Italic className="h-4 w-4" /></ToolbarButton>
+                    <ToolbarButton title="Inline code" onClick={() => insertMarkdown("`", "`", "code")}><Code className="h-4 w-4" /></ToolbarButton>
+                    <ToolbarDivider />
+                    <ToolbarButton title="Bullet list" onClick={() => insertLinePrefix("- ")}><List className="h-4 w-4" /></ToolbarButton>
+                    <ToolbarButton title="Numbered list" onClick={() => insertLinePrefix("1. ")}><ListOrdered className="h-4 w-4" /></ToolbarButton>
+                    <ToolbarButton title="Quote" onClick={() => insertLinePrefix("> ")}><Quote className="h-4 w-4" /></ToolbarButton>
+                    <ToolbarDivider />
+                    <ToolbarButton title="Link" onClick={insertLink}><LinkIcon className="h-4 w-4" /></ToolbarButton>
+                    <ToolbarButton title="Insert image" onClick={insertImageAtCursor}><ImageIcon className="h-4 w-4" /></ToolbarButton>
+                    <ToolbarButton title="Horizontal rule" onClick={insertHr}><Minus className="h-4 w-4" /></ToolbarButton>
+                  </div>
                   <Textarea
+                    ref={textareaRef}
                     id="content"
                     value={content}
                     onChange={(e) => setContent(e.target.value)}
                     placeholder={"Write your article in Markdown…\n\n## A heading\n\nA paragraph with **bold** and *italic*.\n\n- A list item\n\n> A quote\n\n```\ncode block\n```"}
                     rows={20}
-                    className="font-mono text-sm leading-relaxed resize-y scrollbar-editorial"
+                    className="font-mono text-sm leading-relaxed resize-y scrollbar-editorial rounded-t-none"
                   />
                 </div>
               </CardContent>
@@ -486,4 +597,22 @@ export function ArticleEditor({
       </div>
     </div>
   );
+}
+
+function ToolbarButton({ title, onClick, children }: { title: string; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      title={title}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onClick}
+      className="grid h-8 w-8 place-items-center rounded text-muted-foreground hover:bg-background hover:text-foreground transition-colors"
+    >
+      {children}
+    </button>
+  );
+}
+
+function ToolbarDivider() {
+  return <span className="mx-0.5 h-5 w-px bg-border" />;
 }

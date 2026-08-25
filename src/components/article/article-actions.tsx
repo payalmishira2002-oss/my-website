@@ -2,10 +2,16 @@
 
 import { useState, useTransition } from "react";
 import { useSession } from "next-auth/react";
-import { Heart, Bookmark, Share2, Flag, Link2 } from "lucide-react";
+import { Heart, Bookmark, Share2, Flag, Link2, Twitter, Linkedin, Facebook } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-import { useRouter } from "next/navigation";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Dialog,
   DialogContent,
@@ -83,13 +89,21 @@ export function ArticleActions({
     });
   }
 
-  async function share() {
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success("Link copied to clipboard");
+    } catch {
+      toast.error("Could not copy link");
+    }
+  }
+
+  async function nativeShare() {
     try {
       if (navigator.share) {
         await navigator.share({ title, url });
       } else {
-        await navigator.clipboard.writeText(url);
-        toast.success("Link copied to clipboard");
+        await copyLink();
       }
     } catch {
       // user cancelled share
@@ -119,12 +133,54 @@ export function ArticleActions({
         <Bookmark className={`h-4 w-4 ${bookmarked ? "fill-current" : ""}`} />
         <span className="hidden sm:inline">{bookmarked ? "Saved" : "Save"}</span>
       </Button>
-      <Button variant="outline" size="sm" onClick={share} className="gap-1.5">
-        <Share2 className="h-4 w-4" />
-        <span className="hidden sm:inline">Share</span>
-      </Button>
+      <ShareMenu title={title} url={url} onCopy={copyLink} onNative={nativeShare} />
       <ReportDialog articleId={articleId} />
     </div>
+  );
+}
+
+function ShareMenu({ title, url, onCopy, onNative }: { title: string; url: string; onCopy: () => void; onNative: () => void }) {
+  const enc = encodeURIComponent;
+  const twitterUrl = `https://twitter.com/intent/tweet?text=${enc(title)}&url=${enc(url)}`;
+  const linkedinUrl = `https://www.linkedin.com/sharing/share-offsite/?url=${enc(url)}`;
+  const facebookUrl = `https://www.facebook.com/sharer/sharer.php?u=${enc(url)}`;
+  const hasNative = typeof navigator !== "undefined" && !!navigator.share;
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" size="sm" className="gap-1.5">
+          <Share2 className="h-4 w-4" />
+          <span className="hidden sm:inline">Share</span>
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-48">
+        {hasNative && (
+          <DropdownMenuItem onClick={onNative}>
+            <Share2 className="mr-2 h-4 w-4" /> Share via device…
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem asChild>
+          <a href={twitterUrl} target="_blank" rel="noopener noreferrer">
+            <Twitter className="mr-2 h-4 w-4" /> Share on X / Twitter
+          </a>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <a href={linkedinUrl} target="_blank" rel="noopener noreferrer">
+            <Linkedin className="mr-2 h-4 w-4" /> Share on LinkedIn
+          </a>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <a href={facebookUrl} target="_blank" rel="noopener noreferrer">
+            <Facebook className="mr-2 h-4 w-4" /> Share on Facebook
+          </a>
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={onCopy}>
+          <Link2 className="mr-2 h-4 w-4" /> Copy link
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

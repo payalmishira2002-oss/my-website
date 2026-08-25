@@ -112,6 +112,32 @@ export async function POST(req: Request, { params }: { params: { id: string } })
       });
     }
 
+    // Notify the parent comment's author that someone replied to them.
+    if (parentId && status === "APPROVED") {
+      const parent = await db.comment.findUnique({
+        where: { id: parentId },
+        select: { userId: true },
+      });
+      if (parent && parent.userId !== user.id) {
+        // Don't notify yourself for your own reply.
+        const article = await db.article.findUnique({
+          where: { id: params.id },
+          select: { title: true, slug: true, category: { select: { slug: true } } },
+        });
+        if (article) {
+          await db.notification.create({
+            data: {
+              userId: parent.userId,
+              type: "COMMENT_REPLY",
+              title: `${comment.user.name || "Someone"} replied to your comment`,
+              message: `On "${article.title}"`,
+              link: `/${article.category.slug}/${article.slug}#comment-${comment.id}`,
+            },
+          }).catch(() => {});
+        }
+      }
+    }
+
     return NextResponse.json({ ok: true, data: comment }, { status: 201 });
   } catch (err) {
     console.error("[comments POST] error:", err);

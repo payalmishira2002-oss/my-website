@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { MobileNav } from "@/components/layout/mobile-nav";
 import { NotificationsBell } from "@/components/layout/notifications-bell";
+import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import type { SiteSettings } from "@prisma/client";
 
@@ -62,6 +63,9 @@ export async function SiteHeader({ settings }: { settings: SiteSettings | null }
             <Search className="h-5 w-5" />
           </Link>
         </Button>
+
+        {/* Theme toggle */}
+        <ThemeToggle />
 
         {/* Notifications (logged-in only) */}
         {user && <NotificationsBell initialUnread={unreadCount} />}

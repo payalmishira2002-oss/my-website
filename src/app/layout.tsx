@@ -7,6 +7,7 @@ import { Providers } from "@/components/providers/providers";
 import { SiteHeader } from "@/components/layout/site-header";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { TrendingBar } from "@/components/layout/trending-bar";
+import { BackToTop } from "@/components/layout/back-to-top";
 import { getSiteSettings } from "@/lib/seo";
 
 const playfair = Playfair_Display({
@@ -69,6 +70,7 @@ export default async function RootLayout({
             {children}
           </main>
           <SiteFooter settings={settings} />
+          <BackToTop />
           <Toaster />
           <SonnerToaster richColors position="bottom-right" />
         </Providers>

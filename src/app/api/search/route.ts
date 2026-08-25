@@ -8,6 +8,8 @@ export async function GET(req: Request) {
     const type = searchParams.get("type") || "articles"; // articles | authors
     const page = Math.max(parseInt(searchParams.get("page") || "1", 10) || 1, 1);
     const limit = Math.min(parseInt(searchParams.get("limit") || "12", 10) || 12, 50);
+    const categoryId = searchParams.get("categoryId") || undefined;
+    const sort = (searchParams.get("sort") as "newest" | "oldest" | "popular" | "relevance" | null) || "newest";
 
     const trimmed = q.trim();
     if (!trimmed) {
@@ -27,7 +29,7 @@ export async function GET(req: Request) {
 
     // Default: articles
     const skip = (page - 1) * limit;
-    const { results, total } = await searchArticles(trimmed, { take: limit, skip });
+    const { results, total } = await searchArticles(trimmed, { take: limit, skip, categoryId, sort });
     return NextResponse.json({
       ok: true,
       data: {

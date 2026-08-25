@@ -1,14 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Loader2, Mail, Lock, User } from "lucide-react";
+import { Loader2, Mail, Lock, User, AlertCircle, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
 
 export function RegisterForm() {
@@ -32,15 +31,13 @@ export function RegisterForm() {
       });
       const data = await res.json();
       if (data.ok) {
-        const r = await signIn("credentials", { email, password, redirect: false });
-        if (r?.error) {
-          toast.success("Account created! Please sign in.");
-          router.push("/login");
-        } else {
-          toast.success("Welcome to The Editorial!");
-          router.push("/dashboard");
-          router.refresh();
-        }
+        toast.success("Account created!", {
+          description: "Please sign in with your new credentials.",
+        });
+        // Redirect to login so the user signs in via the native form POST
+        // (which reliably sets the session cookie).
+        router.push(`/login?registered=1&email=${encodeURIComponent(email)}`);
+        router.refresh();
       } else if (data.errors) {
         setErrors(data.errors);
       } else {

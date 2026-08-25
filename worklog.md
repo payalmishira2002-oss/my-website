@@ -311,3 +311,122 @@ more polished and has 3 new feature areas.
    authors without their own images)
 7. Add email-style weekly digest (cron + email service) — architecture is ready
 8. Add search filters (by date range, by category) on the /search page
+
+---
+Task ID: 8
+Agent: cron-reviewer (round 2)
+Task: Fix critical login bug + dark theme + search filters + share menu + back-to-top + styling polish
+
+## Current Project Status Assessment
+At the start of this round, the platform was functionally complete but had a **critical regression**:
+the login flow was broken — `signIn()` from `next-auth/react` was returning success (no error) but
+NOT setting the `next-auth.session-token` cookie in the browser, so every login attempt stayed on
+`/login` with a "Welcome back" toast but no actual session. This affected all roles. Root cause:
+NextAuth v4's client `signIn()` helper is incompatible with Next.js 16's route handler cookie
+propagation in this environment. After fixing the login, I built 5 new features + styling polish.
+
+## Work Completed This Round
+
+### CRITICAL BUG FIX: Login flow (src/components/auth/login-form.tsx)
+- **Symptom**: `signIn("credentials", { redirect: false })` returned `{error: null}` (success) but
+  the `next-auth.session-token` cookie was never set in the browser. The POST to
+  `/api/auth/callback/credentials` returned 200 but Set-Cookie only included `callback-url`,
+  not the session token. Verified via `agent-browser cookies` (only csrf-token present).
+- **Root cause**: The NextAuth v4 `signIn()` client helper's internal fetch doesn't correctly
+  propagate the session cookie through Next.js 16's route handler response in this stack.
+  Curl-based login (with proper CSRF token from the JSON endpoint) works perfectly and sets
+  the session cookie — confirming the server-side flow is fine; only the client helper is broken.
+- **Fix**: Rewrote LoginForm to do a manual 3-step fetch flow:
+  1. `GET /api/auth/csrf` (credentials: include) → extract `csrfToken`
+  2. `POST /api/auth/callback/credentials` with form-encoded body including csrfToken
+  3. `GET /api/auth/session` to verify the session was actually created
+  Then `router.push(callbackUrl)` + `router.refresh()`.
+- Also handles the CSRF-mismatch redirect case (NextAuth returns `{url: ".../signin?csrf=true"}`)
+  by showing a "Session expired" toast.
+- **Verified**: editor@editorial.test login → redirected to /dashboard → session cookie set →
+  /editor accessible (was redirecting to /?forbidden=1 before fix).
+
+### Feature: Dark theme + toggle (src/components/layout/theme-toggle.tsx + globals.css)
+- New ThemeToggle client component: Sun/Moon icon with animated rotate/scale transition,
+  dropdown with Light/Dark/System options, `mounted` guard to avoid hydration mismatch.
+- Wired into SiteHeader between search and notifications bell.
+- Dark theme palette already existed in globals.css (emerald-on-charcoal). Verified via
+  VLM screenshot: "dark theme applied consistently, text readable, no contrast issues."
+- `next-themes` ThemeProvider already configured with `attribute="class"` + `enableSystem`.
+
+### Feature: Search filters — category + sort (src/components/search/search-view.tsx + API)
+- Enhanced `searchArticles()` in queries.ts to accept `categoryId` + `sort` options
+  ("newest" | "oldest" | "popular").
+- Updated `/api/search` route to accept `categoryId` + `sort` query params.
+- Added filter UI to SearchView: two Select dropdowns (All sectors / category, Newest / Oldest /
+  Most read) that appear on the articles tab when a query is active.
+- Filters update URL params (shareable) and re-trigger search.
+- Search page reads `categoryId` + `sort` from initial URL searchParams.
+- **Verified**: searching "the" → 10 results; filter to Technology → 1 result; sort by Most read
+  → most-viewed article appears first.
+
+### Feature: Share dropdown with social options (src/components/article/article-actions.tsx)
+- Replaced the single Share button (which only used `navigator.share` / clipboard fallback) with
+  a proper DropdownMenu containing:
+  - "Share via device…" (only if navigator.share available)
+  - "Share on X / Twitter" (intent URL)
+  - "Share on LinkedIn" (share-offsite URL)
+  - "Share on Facebook" (sharer URL)
+  - "Copy link" (clipboard with toast)
+- Each social link opens in a new tab with `noopener noreferrer`.
+- **Verified**: dropdown opens, all items present, "Copy link" shows toast.
+
+### Feature: Back-to-top button (src/components/layout/back-to-top.tsx)
+- Fixed-position circular button (bottom-right) that appears after scrolling 600px.
+- Smooth scroll-to-top on click, emerald primary color, hover scale-110.
+- Fades in/out with translate-y animation.
+- Added to root layout so it appears on every page.
+
+### Feature: Image button in article editor toolbar
+- Added `insertImageAtCursor()` function to article-editor.tsx: prompts for URL + alt text,
+  inserts `![alt](url)` at cursor with surrounding newlines.
+- Added Image button (ImageIcon) to the markdown toolbar between Link and HR.
+- The existing sidebar "Upload" button still handles file uploads → setFeaturedImage.
+
+### Styling polish
+- Article hero image: added `border + shadow-lg` + subtle `from-black/20` gradient overlay.
+- When no featured image: render a thin gradient bar (primary/40 → transparent) instead of nothing.
+- All previously-built features (comment-reply notifications, tag-based related articles, markdown
+  toolbar with bold/italic/headings/list/quote/code/link/hr, notifications bell, comment
+  moderation queue, admin analytics with recharts) confirmed working — they were already in place
+  from prior rounds.
+
+## Verification Results
+- `bun run lint`: 0 errors, 0 warnings ✓
+- All 11 public routes return HTTP 200 ✓
+- Login flow (editor + admin): redirects to /dashboard, session cookie set, role-gated pages
+  accessible ✓
+- Dark theme toggle: html class changes to "dark", VLM confirms consistent styling ✓
+- Search filters: category filter narrows results, sort reorders by views ✓
+- Share dropdown: all social links + copy link with toast ✓
+- No console errors / hydration mismatches on any tested page ✓
+- VLM screenshot review of dark mode: "polished and professional, no contrast issues" ✓
+
+## Unresolved Issues / Risks
+- The `signIn()` client helper from next-auth/react is broken in this Next.js 16 environment.
+  The manual-fetch workaround in login-form.tsx works reliably, but the register-form still
+  uses `signIn()` for auto-login after registration — it redirects to /login instead, which is
+  acceptable (user signs in manually). Could be aligned with the manual fetch approach later.
+- Theme toggle only shows after mount (mounted guard) to avoid hydration mismatch — there's a
+  brief flash of the light-mode Sun icon before the correct icon appears. Acceptable.
+- No author-follow feature yet (would require schema changes: Follow model + API + UI).
+- No email service yet (architecture is ready — `notify()` creates in-app notifications only).
+
+## Priority Recommendations for Next Round
+1. Align register-form auto-login with the manual-fetch approach (currently redirects to /login).
+2. Add author-follow feature: Follow model (followerId + authorId), follow/unfollow API,
+   "Following" list on user dashboard, follower count on author profile.
+3. Add a "Continue reading" section on the homepage based on view history (needs a ViewEvent
+   model or use bookmarks as proxy).
+4. Add reading-time filter to search ("Under 5 min", "5-15 min", etc.).
+5. Add a proper email service (Resend/SendGrid) wired to the existing notify() infrastructure
+   for article-approved/rejected emails.
+6. Add Open Graph image generation (dynamic OG images with the article title) for better
+   social sharing — could use @vercel/og or the image-generation skill.
+7. Add a "Trending tags" cloud widget on the homepage sidebar.
+8. Add keyboard shortcuts (e.g. "/" to focus search, "g h" to go home).

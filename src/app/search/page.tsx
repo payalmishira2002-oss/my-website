@@ -13,9 +13,18 @@ export const metadata: Metadata = buildMetadata({
 export default async function SearchPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; type?: string; page?: string }>;
+  searchParams: Promise<{ q?: string; type?: string; page?: string; categoryId?: string; sort?: string }>;
 }) {
   const sp = await searchParams;
   const categories = await getActiveCategories();
-  return <SearchView initialQuery={sp.q || ""} initialType={(sp.type as "articles" | "authors") || "articles"} initialPage={parseInt(sp.page || "1", 10)} categories={categories} />;
+  return (
+    <SearchView
+      initialQuery={sp.q || ""}
+      initialType={(sp.type as "articles" | "authors") || "articles"}
+      initialPage={parseInt(sp.page || "1", 10)}
+      initialCategoryId={sp.categoryId || ""}
+      initialSort={(sp.sort as "newest" | "oldest" | "popular") || "newest"}
+      categories={categories}
+    />
+  );
 }

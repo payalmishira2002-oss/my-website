@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { ArticleCard } from "@/components/article/article-card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import Link from "next/link";
 import type { Category } from "@prisma/client";
 
@@ -26,17 +27,23 @@ export function SearchView({
   initialQuery,
   initialType,
   initialPage,
+  initialCategoryId,
+  initialSort,
   categories,
 }: {
   initialQuery: string;
   initialType: "articles" | "authors";
   initialPage: number;
+  initialCategoryId?: string;
+  initialSort?: "newest" | "oldest" | "popular";
   categories: (Category & { children: Category[] })[];
 }) {
   const router = useRouter();
   const [query, setQuery] = useState(initialQuery);
   const [type, setType] = useState<"articles" | "authors">(initialType);
   const [page, setPage] = useState(initialPage);
+  const [categoryId, setCategoryId] = useState<string>(initialCategoryId || "");
+  const [sort, setSort] = useState<"newest" | "oldest" | "popular">(initialSort || "newest");
   const [results, setResults] = useState<Article[]>([]);
   const [authors, setAuthors] = useState<{ id: string; displayName: string; slug: string; bio: string | null; profileImage: string | null }[]>([]);
   const [total, setTotal] = useState(0);
@@ -46,7 +53,7 @@ export function SearchView({
   const perPage = 12;
   const totalPages = Math.max(1, Math.ceil(total / perPage));
 
-  async function performSearch(q: string, t: typeof type, p: number) {
+  async function performSearch(q: string, t: typeof type, p: number, catId = "", s = "newest") {
     if (!q.trim()) {
       setResults([]);
       setAuthors([]);
@@ -55,7 +62,14 @@ export function SearchView({
     }
     setLoading(true);
     try {
-      const res = await fetch(`/api/search?q=${encodeURIComponent(q)}&type=${t}&page=${p}`);
+      const params = new URLSearchParams({
+        q,
+        type: t,
+        page: String(p),
+        sort: s,
+      });
+      if (catId) params.set("categoryId", catId);
+      const res = await fetch(`/api/search?${params.toString()}`);
       const data = await res.json();
       if (data.ok) {
         if (t === "articles") {
@@ -85,32 +99,50 @@ export function SearchView({
       params.set("page", "1");
       router.push(`/search?${params.toString()}`);
     });
-    performSearch(query, type, 1);
+    performSearch(query, type, 1, categoryId, sort);
   }
 
   useEffect(() => {
-    if (initialQuery) performSearch(initialQuery, initialType, initialPage);
+    if (initialQuery) performSearch(initialQuery, initialType, initialPage, categoryId, sort);
   }, []);
 
   function switchType(t: typeof type) {
     setType(t);
     setPage(1);
-    performSearch(query, t, 1);
+    performSearch(query, t, 1, categoryId, sort);
+    pushUrl(query, t, 1, categoryId, sort);
+  }
+
+  function pushUrl(q: string, t: string, p: number, catId: string, s: string) {
     const params = new URLSearchParams();
-    if (query) params.set("q", query);
+    if (q) params.set("q", q);
     params.set("type", t);
-    params.set("page", "1");
+    params.set("page", String(p));
+    params.set("sort", s);
+    if (catId) params.set("categoryId", catId);
     router.push(`/search?${params.toString()}`);
+  }
+
+  function onCategoryChange(v: string) {
+    const catId = v === "all" ? "" : v;
+    setCategoryId(catId);
+    setPage(1);
+    performSearch(query, type, 1, catId, sort);
+    pushUrl(query, type, 1, catId, sort);
+  }
+
+  function onSortChange(v: string) {
+    const s = v as typeof sort;
+    setSort(s);
+    setPage(1);
+    performSearch(query, type, 1, categoryId, s);
+    pushUrl(query, type, 1, categoryId, s);
   }
 
   function goToPage(p: number) {
     setPage(p);
-    performSearch(query, type, p);
-    const params = new URLSearchParams();
-    if (query) params.set("q", query);
-    params.set("type", type);
-    params.set("page", String(p));
-    router.push(`/search?${params.toString()}`);
+    performSearch(query, type, p, categoryId, sort);
+    pushUrl(query, type, p, categoryId, sort);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -154,6 +186,29 @@ export function SearchView({
         >
           <UserIcon className="h-4 w-4" /> Authors
         </button>
+
+        {/* Filters (articles only) */}
+        {type === "articles" && query.trim() !== "" && (
+          <div className="ml-auto flex items-center gap-2 pb-1">
+            <Select value={categoryId || "all"} onValueChange={onCategoryChange}>
+              <SelectTrigger className="h-8 w-36 text-xs"><SelectValue placeholder="All sectors" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All sectors</SelectItem>
+                {topCategories.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={sort} onValueChange={onSortChange}>
+              <SelectTrigger className="h-8 w-32 text-xs"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="newest">Newest</SelectItem>
+                <SelectItem value="oldest">Oldest</SelectItem>
+                <SelectItem value="popular">Most read</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        )}
       </div>
 
       <div className="mt-6">

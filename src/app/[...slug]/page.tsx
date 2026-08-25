@@ -7,6 +7,7 @@ import {
   getArticleBySlug,
   getCategoryBySlug,
   getRelatedArticles,
+  getRelatedByTags,
   incrementViewCount,
   getActiveCategories,
 } from "@/lib/queries";
@@ -217,10 +218,15 @@ async function ArticleView({ article }: { article: NonNullable<Awaited<ReturnTyp
   if (article.status !== "PUBLISHED") notFound();
 
   const user = await getCurrentUser();
-  const [related, categories] = await Promise.all([
+  const tagIds = article.tags.map((t) => t.tagId);
+  const [related, relatedByTag, categories] = await Promise.all([
     getRelatedArticles(article, 4),
+    getRelatedByTags(article.id, tagIds, 4),
     getActiveCategories(),
   ]);
+  // Dedupe: remove tag-related articles already in the main related list.
+  const relatedIds = new Set(related.map((a) => a.id));
+  const tagRelated = relatedByTag.filter((a) => !relatedIds.has(a.id));
 
   // Engagement: increment view count (fire-and-forget, but await so tracker can complement)
   incrementViewCount(article.id);
@@ -344,8 +350,8 @@ async function ArticleView({ article }: { article: NonNullable<Awaited<ReturnTyp
       </header>
 
       {/* Hero image */}
-      {article.featuredImage && (
-        <figure className="mt-8 overflow-hidden rounded-xl">
+      {article.featuredImage ? (
+        <figure className="mt-8 overflow-hidden rounded-xl border border-border shadow-lg">
           <div className="relative aspect-[16/9] bg-muted">
             <Image
               src={article.featuredImage}
@@ -355,8 +361,11 @@ async function ArticleView({ article }: { article: NonNullable<Awaited<ReturnTyp
               sizes="(max-width: 1024px) 100vw, 1024px"
               priority
             />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/20 to-transparent" />
           </div>
         </figure>
+      ) : (
+        <div className="mt-8 h-2 rounded-full bg-gradient-to-r from-primary/40 via-primary/20 to-transparent" aria-hidden />
       )}
 
       {/* Body + sidebar */}
@@ -482,6 +491,20 @@ async function ArticleView({ article }: { article: NonNullable<Awaited<ReturnTyp
           <h2 className="font-serif text-2xl font-bold mb-6">Related stories</h2>
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {related.map((a) => (
+              <ArticleCard key={a.id} article={a} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* More by tag */}
+      {tagRelated.length > 0 && (
+        <section className="mt-12">
+          <h2 className="font-serif text-2xl font-bold mb-6 flex items-center gap-2">
+            More on similar topics
+          </h2>
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {tagRelated.map((a) => (
               <ArticleCard key={a.id} article={a} />
             ))}
           </div>

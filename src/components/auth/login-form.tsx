@@ -1,83 +1,54 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useState, useRef } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Loader2, Mail, Lock } from "lucide-react";
-import { toast } from "sonner";
+import { Loader2, Mail, Lock, AlertCircle, CheckCircle2 } from "lucide-react";
 
 export function LoginForm() {
-  const router = useRouter();
   const params = useSearchParams();
   const callbackUrl = params.get("callbackUrl") || "/dashboard";
-  const [email, setEmail] = useState("");
+  const errorParam = params.get("error");
+  const registeredEmail = params.get("email");
+  const isRegistered = params.get("registered") === "1";
+  const [email, setEmail] = useState(registeredEmail || "");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [csrfToken, setCsrfToken] = useState<string>("");
+  const formRef = useRef<HTMLFormElement>(null);
 
-  async function onSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setLoading(true);
-    try {
-      // Fetch CSRF token first (sets the csrf cookie + returns the token).
-      const csrfRes = await fetch("/api/auth/csrf", { credentials: "include" });
-      const { csrfToken } = await csrfRes.json();
+  // Fetch the CSRF token on mount — this also sets the csrf cookie in the
+  // browser so that the subsequent native form POST passes CSRF validation.
+  useEffect(() => {
+    fetch("/api/auth/csrf", { credentials: "include" })
+      .then((r) => r.json())
+      .then((d) => setCsrfToken(d.csrfToken || ""))
+      .catch(() => {});
+  }, []);
 
-      // POST credentials callback with the CSRF token — this sets the session cookie.
-      const res = await fetch("/api/auth/callback/credentials", {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        credentials: "include",
-        body: new URLSearchParams({
-          email,
-          password,
-          csrfToken,
-          callbackUrl,
-          json: "true",
-        }).toString(),
-      });
+  const errorMessage = errorParam === "CredentialsSignin"
+    ? "Invalid email or password. Please try again."
+    : errorParam === "Configuration"
+    ? "Server configuration error. Please contact support."
+    : errorParam
+    ? "Sign in failed. Please try again."
+    : null;
 
-      if (!res.ok) {
-        toast.error("Sign in failed", { description: "Please check your credentials." });
-        setLoading(false);
-        return;
-      }
-
-      const data = await res.json().catch(() => ({}));
-      // On CSRF mismatch, NextAuth returns { url: ".../api/auth/signin?csrf=true" }.
-      if (data?.url && String(data.url).includes("csrf=true")) {
-        toast.error("Session expired", { description: "Please try again." });
-        setLoading(false);
-        return;
-      }
-
-      // Verify the session was actually created.
-      const sessionRes = await fetch("/api/auth/session", { credentials: "include" });
-      const session = await sessionRes.json();
-      if (!session?.user) {
-        toast.error("Invalid email or password", {
-          description: "Please check your credentials and try again.",
-        });
-        setLoading(false);
-        return;
-      }
-
-      toast.success("Welcome back!", {
-        description: `Signed in as ${session.user.name || session.user.email}.`,
-      });
-      // Brief delay so the toast is visible, then navigate.
-      setTimeout(() => {
-        router.push(callbackUrl);
-        router.refresh();
-      }, 300);
-    } catch (err) {
-      console.error("Login error:", err);
-      toast.error("Something went wrong");
-      setLoading(false);
+  function onSubmit(e: React.FormEvent) {
+    if (!csrfToken) {
+      // Token not loaded yet — prevent submit and retry shortly.
+      e.preventDefault();
+      setTimeout(() => formRef.current?.requestSubmit(), 200);
+      return;
     }
+    // IMPORTANT: Do NOT call setState here. In React 19, any state update
+    // during the onSubmit handler cancels the native form submission.
+    // The browser will navigate away on success, so we don't need a
+    // loading spinner — the navigation itself is the feedback.
   }
 
   return (
@@ -86,14 +57,35 @@ export function LoginForm() {
         <CardTitle className="font-serif text-2xl">Welcome back</CardTitle>
         <CardDescription>Sign in to your account to continue.</CardDescription>
       </CardHeader>
-      <form onSubmit={onSubmit}>
+      <form
+        ref={formRef}
+        action="/api/auth/callback/credentials"
+        method="POST"
+        onSubmit={onSubmit}
+      >
+        {/* NextAuth required hidden fields */}
+        <input type="hidden" name="csrfToken" value={csrfToken} />
+        <input type="hidden" name="callbackUrl" value={callbackUrl} />
         <CardContent className="space-y-4">
+          {isRegistered && (
+            <div className="flex items-start gap-2 rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
+              <CheckCircle2 className="h-4 w-4 mt-0.5 shrink-0" />
+              <span>Account created successfully. Sign in with your new credentials.</span>
+            </div>
+          )}
+          {errorMessage && (
+            <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+              <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
+              <span>{errorMessage}</span>
+            </div>
+          )}
           <div className="space-y-2">
             <Label htmlFor="email">Email</Label>
             <div className="relative">
               <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
                 id="email"
+                name="email"
                 type="email"
                 required
                 value={email}
@@ -113,6 +105,7 @@ export function LoginForm() {
               <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
                 id="password"
+                name="password"
                 type="password"
                 required
                 value={password}
@@ -125,8 +118,8 @@ export function LoginForm() {
           </div>
         </CardContent>
         <CardFooter className="flex flex-col gap-3">
-          <Button type="submit" className="w-full" disabled={loading}>
-            {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+          <Button type="submit" className="w-full" disabled={loading || !csrfToken}>
+            {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
             Sign in
           </Button>
           <p className="text-center text-sm text-muted-foreground">

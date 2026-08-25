@@ -122,6 +122,23 @@ export async function getRelatedArticles(article: { categoryId: string; id: stri
   return out;
 }
 
+// Find articles that share at least one tag with the given article.
+// Complements getRelatedArticles (which uses category + author).
+export async function getRelatedByTags(articleId: string, tagIds: string[], take = 4) {
+  if (tagIds.length === 0) return [];
+  const results = await db.article.findMany({
+    where: {
+      status: "PUBLISHED",
+      NOT: { id: articleId },
+      tags: { some: { tagId: { in: tagIds } } },
+    },
+    include: articlePublicInclude,
+    orderBy: { publishedAt: "desc" },
+    take: take * 2, // over-fetch to dedupe
+  });
+  return results.slice(0, take);
+}
+
 export async function getActiveCategories() {
   return db.category.findMany({
     where: { status: "ACTIVE" },
@@ -168,7 +185,10 @@ export async function getTagBySlug(slug: string) {
   return db.tag.findUnique({ where: { slug } });
 }
 
-export async function searchArticles(query: string, opts: { take?: number; skip?: number } = {}) {
+export async function searchArticles(
+  query: string,
+  opts: { take?: number; skip?: number; categoryId?: string; sort?: "newest" | "oldest" | "popular" | "relevance" } = {}
+) {
   const q = query.trim();
   if (!q) return { results: [], total: 0 };
   const where: Prisma.ArticleWhereInput = {
@@ -179,11 +199,17 @@ export async function searchArticles(query: string, opts: { take?: number; skip?
       { content: { contains: q } },
     ],
   };
+  if (opts.categoryId) where.categoryId = opts.categoryId;
+
+  let orderBy: Prisma.ArticleOrderByWithRelationInput = { publishedAt: "desc" };
+  if (opts.sort === "oldest") orderBy = { publishedAt: "asc" };
+  else if (opts.sort === "popular") orderBy = { viewCount: "desc" };
+
   const [results, total] = await Promise.all([
     db.article.findMany({
       where,
       include: articlePublicInclude,
-      orderBy: { publishedAt: "desc" },
+      orderBy,
       take: opts.take ?? 12,
       skip: opts.skip ?? 0,
     }),
