@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { signIn } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -23,21 +22,60 @@ export function LoginForm() {
     e.preventDefault();
     setLoading(true);
     try {
-      const res = await signIn("credentials", {
-        email,
-        password,
-        redirect: false,
+      // Fetch CSRF token first (sets the csrf cookie + returns the token).
+      const csrfRes = await fetch("/api/auth/csrf", { credentials: "include" });
+      const { csrfToken } = await csrfRes.json();
+
+      // POST credentials callback with the CSRF token — this sets the session cookie.
+      const res = await fetch("/api/auth/callback/credentials", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        credentials: "include",
+        body: new URLSearchParams({
+          email,
+          password,
+          csrfToken,
+          callbackUrl,
+          json: "true",
+        }).toString(),
       });
-      if (res?.error) {
-        toast.error("Invalid email or password");
-      } else {
-        toast.success("Welcome back!");
+
+      if (!res.ok) {
+        toast.error("Sign in failed", { description: "Please check your credentials." });
+        setLoading(false);
+        return;
+      }
+
+      const data = await res.json().catch(() => ({}));
+      // On CSRF mismatch, NextAuth returns { url: ".../api/auth/signin?csrf=true" }.
+      if (data?.url && String(data.url).includes("csrf=true")) {
+        toast.error("Session expired", { description: "Please try again." });
+        setLoading(false);
+        return;
+      }
+
+      // Verify the session was actually created.
+      const sessionRes = await fetch("/api/auth/session", { credentials: "include" });
+      const session = await sessionRes.json();
+      if (!session?.user) {
+        toast.error("Invalid email or password", {
+          description: "Please check your credentials and try again.",
+        });
+        setLoading(false);
+        return;
+      }
+
+      toast.success("Welcome back!", {
+        description: `Signed in as ${session.user.name || session.user.email}.`,
+      });
+      // Brief delay so the toast is visible, then navigate.
+      setTimeout(() => {
         router.push(callbackUrl);
         router.refresh();
-      }
-    } catch {
+      }, 300);
+    } catch (err) {
+      console.error("Login error:", err);
       toast.error("Something went wrong");
-    } finally {
       setLoading(false);
     }
   }
