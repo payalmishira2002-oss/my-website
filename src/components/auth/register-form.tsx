@@ -30,22 +30,62 @@ export function RegisterForm() {
         body: JSON.stringify({ name, username, email, password }),
       });
       const data = await res.json();
-      if (data.ok) {
-        toast.success("Account created!", {
-          description: "Please sign in with your new credentials.",
+      if (!data.ok) {
+        if (data.errors) setErrors(data.errors);
+        else toast.error(data.error || "Could not create account");
+        setLoading(false);
+        return;
+      }
+
+      // Account created — auto sign-in using the manual-fetch flow
+      // (the next-auth signIn() client helper doesn't set cookies in Next 16).
+      try {
+        const csrfRes = await fetch("/api/auth/csrf", { credentials: "include" });
+        const { csrfToken } = await csrfRes.json();
+        const callbackUrl = "/dashboard";
+        const loginRes = await fetch("/api/auth/callback/credentials", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          credentials: "include",
+          body: new URLSearchParams({
+            email,
+            password,
+            csrfToken,
+            callbackUrl,
+            json: "true",
+          }).toString(),
         });
-        // Redirect to login so the user signs in via the native form POST
-        // (which reliably sets the session cookie).
+        const loginData = await loginRes.json().catch(() => ({}));
+        if (loginData?.url && String(loginData.url).includes("csrf=true")) {
+          // CSRF mismatch — fall back to login page
+          toast.success("Account created!", { description: "Please sign in with your new credentials." });
+          router.push(`/login?registered=1&email=${encodeURIComponent(email)}`);
+          router.refresh();
+          return;
+        }
+        const sessionRes = await fetch("/api/auth/session", { credentials: "include" });
+        const session = await sessionRes.json();
+        if (session?.user) {
+          toast.success("Welcome to The Editorial!", {
+            description: `Signed in as ${session.user.name || session.user.email}.`,
+          });
+          setTimeout(() => {
+            router.push("/dashboard");
+            router.refresh();
+          }, 300);
+        } else {
+          toast.success("Account created!", { description: "Please sign in." });
+          router.push(`/login?registered=1&email=${encodeURIComponent(email)}`);
+          router.refresh();
+        }
+      } catch {
+        // Auto-login failed — redirect to login page
+        toast.success("Account created!", { description: "Please sign in with your new credentials." });
         router.push(`/login?registered=1&email=${encodeURIComponent(email)}`);
         router.refresh();
-      } else if (data.errors) {
-        setErrors(data.errors);
-      } else {
-        toast.error(data.error || "Could not create account");
       }
     } catch {
       toast.error("Something went wrong");
-    } finally {
       setLoading(false);
     }
   }

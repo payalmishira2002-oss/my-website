@@ -3,14 +3,17 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { getAuthorWithStats, getPublishedArticles } from "@/lib/queries";
 import { buildMetadata, formatNumber, SITE_URL } from "@/lib/seo";
+import { getCurrentUser } from "@/lib/session";
+import { db } from "@/lib/db";
 import { ArticleCard } from "@/components/article/article-card";
 import { BreadcrumbNav } from "@/components/layout/breadcrumb-nav";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { FollowButton } from "@/components/article/follow-button";
 import { JsonLdPerson } from "@/components/seo";
 import { parseJson } from "@/lib/json";
-import { FileText, Eye, Heart, Globe, Twitter, Linkedin } from "lucide-react";
+import { FileText, Eye, Heart, Globe, Twitter, Linkedin, Users } from "lucide-react";
 
 export async function generateMetadata({
   params,
@@ -41,6 +44,18 @@ export default async function AuthorPage({
   const articles = await getPublishedArticles({ authorId: author.id, take: 12, orderBy: "newest" });
   const social = parseJson<Record<string, string>>(author.socialLinks, {});
 
+  // Follow state for the current user
+  const currentUser = await getCurrentUser();
+  const [followerCount, isFollowing] = await Promise.all([
+    db.follow.count({ where: { authorId: author.id } }),
+    currentUser
+      ? db.follow
+          .findUnique({ where: { followerId_authorId: { followerId: currentUser.id, authorId: author.id } } })
+          .then((f) => !!f)
+      : Promise.resolve(false),
+  ]);
+  const isOwnProfile = currentUser?.id === author.userId;
+
   return (
     <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6 lg:py-10">
       <JsonLdPerson person={author} />
@@ -66,7 +81,7 @@ export default async function AuthorPage({
                 ))}
               </div>
             )}
-            {/* Social */}
+            {/* Social + Follow */}
             <div className="mt-4 flex flex-wrap items-center gap-3">
               {social.website && (
                 <a href={social.website} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-primary">
@@ -83,6 +98,16 @@ export default async function AuthorPage({
                   <Linkedin className="h-4 w-4" /> LinkedIn
                 </a>
               )}
+              {!isOwnProfile && (
+                <div className="ml-auto">
+                  <FollowButton
+                    authorId={author.id}
+                    authorSlug={author.slug}
+                    initialFollowing={isFollowing}
+                    initialFollowerCount={followerCount}
+                  />
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -91,7 +116,7 @@ export default async function AuthorPage({
         <div className="mt-6 grid grid-cols-3 gap-4 sm:max-w-md">
           <Stat icon={<FileText className="h-4 w-4" />} value={author.articleCount} label="Articles" />
           <Stat icon={<Eye className="h-4 w-4" />} value={author.totalViews} label="Total reads" />
-          <Stat icon={<Heart className="h-4 w-4" />} value={0} label="Sectors" />
+          <Stat icon={<Users className="h-4 w-4" />} value={followerCount} label="Followers" />
         </div>
       </header>
 

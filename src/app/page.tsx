@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Sparkles, TrendingUp, Mail } from "lucide-react";
+import { ArrowRight, Sparkles, TrendingUp, Mail, Hash } from "lucide-react";
 import {
   getFeaturedArticles,
   getLatestArticles,
@@ -9,6 +9,7 @@ import {
   getPopularAuthors,
   getActiveCategories,
   getPublishedArticles,
+  getTrendingTags,
 } from "@/lib/queries";
 import { ArticleCard } from "@/components/article/article-card";
 import { Button } from "@/components/ui/button";
@@ -19,7 +20,7 @@ import { NewsletterForm } from "@/components/article/newsletter-form";
 import { getSiteSettings } from "@/lib/seo";
 
 export default async function HomePage() {
-  const [featured, latest, trending, mostRead, editorPicks, popularAuthors, categories, settings] = await Promise.all([
+  const [featured, latest, trending, mostRead, editorPicks, popularAuthors, categories, settings, trendingTags] = await Promise.all([
     getFeaturedArticles(5),
     getLatestArticles(9),
     getTrendingArticles(6),
@@ -28,6 +29,7 @@ export default async function HomePage() {
     getPopularAuthors(5),
     getActiveCategories(),
     getSiteSettings(),
+    getTrendingTags(15),
   ]);
 
   const hero = featured[0];
@@ -119,6 +121,32 @@ export default async function HomePage() {
                 ))}
               </div>
             </div>
+
+            {/* Trending tags */}
+            {trendingTags.length > 0 && (
+              <div className="rounded-xl border border-border bg-card p-5">
+                <div className="flex items-center gap-2 mb-4">
+                  <Hash className="h-4 w-4 text-primary" />
+                  <h3 className="font-serif text-lg font-bold">Trending topics</h3>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {trendingTags.map((tag) => {
+                    // Vary size by count for a cloud effect
+                    const sizeClass = tag.count >= 4 ? "text-base font-semibold" : tag.count >= 2 ? "text-sm font-medium" : "text-xs";
+                    return (
+                      <Link
+                        key={tag.id}
+                        href={`/tag/${tag.slug}`}
+                        className={`inline-flex items-center gap-1 rounded-full border border-border bg-secondary/50 px-3 py-1 ${sizeClass} text-muted-foreground hover:border-primary hover:text-primary hover:bg-primary/5 transition-colors`}
+                      >
+                        <span>#{tag.name}</span>
+                        <span className="text-[10px] text-muted-foreground/60">{tag.count}</span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Newsletter */}
             <div className="rounded-xl bg-primary p-5 text-primary-foreground">

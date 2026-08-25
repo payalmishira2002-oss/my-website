@@ -19,6 +19,7 @@ import {
   Gavel,
   MessageSquare,
   BarChart3,
+  UserCheck,
 } from "lucide-react";
 import type { Role } from "@/lib/roles";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -29,6 +30,7 @@ type NavItem = { label: string; href: string; icon: React.ReactNode; roles: Role
 
 const NAV: NavItem[] = [
   { label: "Dashboard", href: "/dashboard", icon: <LayoutDashboard className="h-4 w-4" />, roles: ["USER", "AUTHOR", "EDITOR", "ADMIN"] },
+  { label: "Following", href: "/dashboard/following", icon: <UserCheck className="h-4 w-4" />, roles: ["USER", "AUTHOR", "EDITOR", "ADMIN"] },
   { label: "Bookmarks", href: "/dashboard/bookmarks", icon: <Bookmark className="h-4 w-4" />, roles: ["USER", "AUTHOR", "EDITOR", "ADMIN"] },
   { label: "My Articles", href: "/dashboard/articles", icon: <FileText className="h-4 w-4" />, roles: ["AUTHOR", "EDITOR", "ADMIN"] },
   { label: "Write Article", href: "/dashboard/articles/new", icon: <PenLine className="h-4 w-4" />, roles: ["AUTHOR", "EDITOR", "ADMIN"] },
@@ -57,7 +59,7 @@ export function DashboardSidebar({
 
   // Group items
   const groups: { title?: string; items: NavItem[] }[] = [];
-  const authoring = items.filter((n) => ["Dashboard", "My Articles", "Write Article", "Bookmarks", "Profile"].includes(n.label));
+  const authoring = items.filter((n) => ["Dashboard", "Following", "My Articles", "Write Article", "Bookmarks", "Profile"].includes(n.label));
   const moderation = items.filter((n) => ["Editor Desk", "Comments", "Reports"].includes(n.label));
   const admin = items.filter((n) => ["Admin Panel", "Analytics", "Users", "Articles", "Categories", "Tags", "Settings", "Audit Log"].includes(n.label));
   if (authoring.length) groups.push({ items: authoring });

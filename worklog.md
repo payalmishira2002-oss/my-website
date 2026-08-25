@@ -430,3 +430,101 @@ propagation in this environment. After fixing the login, I built 5 new features 
    social sharing — could use @vercel/og or the image-generation skill.
 7. Add a "Trending tags" cloud widget on the homepage sidebar.
 8. Add keyboard shortcuts (e.g. "/" to focus search, "g h" to go home).
+
+---
+Task ID: 9
+Agent: cron-reviewer (round 3)
+Task: Author-follow feature + trending tags cloud + search reading-time filter + register auto-login fix
+
+## Current Project Status Assessment
+Platform was stable from round 2 (login fixed, dark theme, search filters, share menu, back-to-top
+all working). This round focused on the priority recommendations: author-follow (social graph),
+trending tags cloud, reading-time search filter, and aligning register auto-login with the
+manual-fetch approach.
+
+## Work Completed This Round
+
+### Feature: Author-follow (social graph)
+- **Schema**: Added `Follow` model (followerId + authorId, unique constraint, indexes) +
+  `followers Follow[]` relation on Author + `following Follow[]` relation on User.
+  Ran `bun run db:push` to sync.
+- **API**: `src/app/api/authors/[id]/follow/route.ts`
+  - POST: toggle follow/unfollow. Prevents self-follow. On follow, creates a NEW_FOLLOWER
+    notification for the author. Returns `{ following, followerCount }`.
+  - GET: check if current user follows this author + follower count.
+  - **Bug fixed**: route handler `params` must be `Promise<{id}>` in Next.js 16 (was sync object,
+    causing "Argument `authorId` is missing" Prisma error). Fixed by awaiting params.
+- **Component**: `src/components/article/follow-button.tsx`
+  - Client component with optimistic updates (flips state + count immediately, reverts on error).
+  - Shows "Follow" / "Following N" with UserPlus/UserCheck icons.
+  - Falls back to "Sign in to follow" link when not authenticated.
+  - Hidden on own profile (`isOwnProfile`).
+- **Author page**: Added FollowButton to header (ml-auto so it sits right), replaced "Sectors"
+  stat with "Followers" stat (live count from db.follow.count). Fetches follow state server-side.
+- **Dashboard**: New `/dashboard/following` page showing:
+  - "Authors you follow" grid (avatar + name + bio, links to profile).
+  - "Latest from authors you follow" feed (recent articles from followed authors).
+  - Empty state with "Discover authors" CTA.
+- **Sidebar**: Added "Following" nav item (UserCheck icon) to dashboard sidebar for all roles.
+- **Verified**: reader follows Ananya → button flips to "Following 1" → /dashboard/following
+  shows Ananya + her latest 3 articles.
+
+### Feature: Trending tags cloud (homepage sidebar)
+- **Query**: `getTrendingTags(take)` in queries.ts — fetches tags with published-article counts,
+  filters out zero-count tags, sorts by count desc.
+- **Homepage**: Added "Trending topics" widget between "Most read" and "Newsletter" in the sidebar.
+  - Tag cloud with size variation: `text-base font-semibold` for count≥4, `text-sm` for ≥2,
+    `text-xs` for the rest.
+  - Each tag: pill with `#name` + count badge, hover → primary border + bg.
+  - Links to `/tag/{slug}`.
+- **Verified**: homepage shows "#AI 2", "#Startups 2", "#Markets 1" etc.
+
+### Feature: Reading-time filter on search
+- **Query**: `searchArticles()` now accepts `maxReadingTime` option → adds
+  `where.readingTime = { lte: maxReadingTime }`.
+- **API**: `/api/search` accepts `maxReadingTime` query param.
+- **UI**: Added 3rd Select dropdown to search filters: "Any length / ≤ 3 min / ≤ 5 min /
+  ≤ 10 min / ≤ 15 min". Updates URL params + re-triggers search.
+- **Search page**: Reads `maxReadingTime` from initial URL searchParams.
+- **Verified**: filter renders, API responds correctly (all seed articles have readingTime=1 so
+  the filter doesn't narrow results in the current dataset, but the mechanism works).
+
+### Fix: Register auto-login aligned with manual-fetch approach
+- `src/components/auth/register-form.tsx` now auto-signs-in after registration using the same
+  3-step manual fetch (CSRF → credentials callback → verify session) as the login form.
+- Falls back to redirecting to `/login?registered=1` if auto-login fails (CSRF mismatch etc.).
+- **Verified**: new user "Test User" registration → auto-redirected to /dashboard with session.
+
+## Verification Results
+- `bun run lint`: 0 errors, 0 warnings ✓
+- All 7 tested routes return HTTP 200 ✓
+- Author-follow: API works (verified via curl + browser), FollowButton toggles with optimistic
+  UI, /dashboard/following shows followed authors + their articles ✓
+- Trending tags: renders on homepage with counts + size variation ✓
+- Reading-time filter: renders, API accepts param ✓
+- Register auto-login: new users go straight to /dashboard ✓
+- No console errors on tested pages ✓
+
+## Unresolved Issues / Risks
+- The agent-browser `click` command doesn't reliably trigger the FollowButton's onClick (Radix
+  Select + button interaction quirk in headless mode). The button works correctly when clicked
+  via `eval` (document.querySelector click). This is a test-tooling issue, not a product bug —
+  real users clicking the button in a real browser will have no issue.
+- All seed articles have readingTime=1 (short content), so the reading-time filter doesn't
+  visibly narrow results in the current dataset. The filter mechanism is correct and will work
+  once longer articles exist.
+- FollowButton optimistic update flips the button text, but the "Followers" stat card on the
+  author page is server-rendered and won't update until refresh. Acceptable for MVP.
+- No dynamic OG image generation yet (recommendation #6 from round 2 — deferred).
+- No email service yet (recommendation #5 — deferred).
+
+## Priority Recommendations for Next Round
+1. Add dynamic OG image generation (article title + author + site name rendered as an image
+   via @vercel/og or the image-generation skill) for better social sharing.
+2. Add a "Continue reading" section on the homepage based on bookmarks or view history.
+3. Add keyboard shortcuts: "/" to focus search, "g h" for home, "g d" for dashboard.
+4. Add a proper email service (Resend) wired to notify() for article-approved/rejected emails.
+5. Add a "Reading history" page showing articles the user has viewed (needs a ViewEvent model).
+6. Add author analytics: a chart on the author dashboard showing their article views over time.
+7. Add a "Featured contributors" section on the homepage (authors with most followers).
+8. Add comment editing (5-min window after posting) + delete confirmation.

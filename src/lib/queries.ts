@@ -187,7 +187,7 @@ export async function getTagBySlug(slug: string) {
 
 export async function searchArticles(
   query: string,
-  opts: { take?: number; skip?: number; categoryId?: string; sort?: "newest" | "oldest" | "popular" | "relevance" } = {}
+  opts: { take?: number; skip?: number; categoryId?: string; sort?: "newest" | "oldest" | "popular" | "relevance"; maxReadingTime?: number } = {}
 ) {
   const q = query.trim();
   if (!q) return { results: [], total: 0 };
@@ -200,6 +200,7 @@ export async function searchArticles(
     ],
   };
   if (opts.categoryId) where.categoryId = opts.categoryId;
+  if (opts.maxReadingTime) where.readingTime = { lte: opts.maxReadingTime };
 
   let orderBy: Prisma.ArticleOrderByWithRelationInput = { publishedAt: "desc" };
   if (opts.sort === "oldest") orderBy = { publishedAt: "asc" };
@@ -251,6 +252,28 @@ export async function getPopularAuthors(take = 5) {
       articleCount: a.articles.length,
     }))
     .sort((a, b) => b.totalViews - a.totalViews)
+    .slice(0, take);
+}
+
+// Trending tags: tags ordered by article count (published articles only).
+export async function getTrendingTags(take = 15) {
+  const tags = await db.tag.findMany({
+    include: {
+      articles: {
+        where: { article: { status: "PUBLISHED" } },
+        select: { articleId: true },
+      },
+    },
+  });
+  return tags
+    .map((t) => ({
+      id: t.id,
+      name: t.name,
+      slug: t.slug,
+      count: t.articles.length,
+    }))
+    .filter((t) => t.count > 0)
+    .sort((a, b) => b.count - a.count)
     .slice(0, take);
 }
 

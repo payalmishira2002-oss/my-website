@@ -29,6 +29,7 @@ export function SearchView({
   initialPage,
   initialCategoryId,
   initialSort,
+  initialMaxReadingTime,
   categories,
 }: {
   initialQuery: string;
@@ -36,6 +37,7 @@ export function SearchView({
   initialPage: number;
   initialCategoryId?: string;
   initialSort?: "newest" | "oldest" | "popular";
+  initialMaxReadingTime?: string;
   categories: (Category & { children: Category[] })[];
 }) {
   const router = useRouter();
@@ -44,6 +46,7 @@ export function SearchView({
   const [page, setPage] = useState(initialPage);
   const [categoryId, setCategoryId] = useState<string>(initialCategoryId || "");
   const [sort, setSort] = useState<"newest" | "oldest" | "popular">(initialSort || "newest");
+  const [maxReadingTime, setMaxReadingTime] = useState<string>(initialMaxReadingTime || "");
   const [results, setResults] = useState<Article[]>([]);
   const [authors, setAuthors] = useState<{ id: string; displayName: string; slug: string; bio: string | null; profileImage: string | null }[]>([]);
   const [total, setTotal] = useState(0);
@@ -53,7 +56,7 @@ export function SearchView({
   const perPage = 12;
   const totalPages = Math.max(1, Math.ceil(total / perPage));
 
-  async function performSearch(q: string, t: typeof type, p: number, catId = "", s = "newest") {
+  async function performSearch(q: string, t: typeof type, p: number, catId = "", s = "newest", mrt = "") {
     if (!q.trim()) {
       setResults([]);
       setAuthors([]);
@@ -69,6 +72,7 @@ export function SearchView({
         sort: s,
       });
       if (catId) params.set("categoryId", catId);
+      if (mrt) params.set("maxReadingTime", mrt);
       const res = await fetch(`/api/search?${params.toString()}`);
       const data = await res.json();
       if (data.ok) {
@@ -99,27 +103,28 @@ export function SearchView({
       params.set("page", "1");
       router.push(`/search?${params.toString()}`);
     });
-    performSearch(query, type, 1, categoryId, sort);
+    performSearch(query, type, 1, categoryId, sort, maxReadingTime);
   }
 
   useEffect(() => {
-    if (initialQuery) performSearch(initialQuery, initialType, initialPage, categoryId, sort);
+    if (initialQuery) performSearch(initialQuery, initialType, initialPage, categoryId, sort, maxReadingTime);
   }, []);
 
   function switchType(t: typeof type) {
     setType(t);
     setPage(1);
-    performSearch(query, t, 1, categoryId, sort);
-    pushUrl(query, t, 1, categoryId, sort);
+    performSearch(query, t, 1, categoryId, sort, maxReadingTime);
+    pushUrl(query, t, 1, categoryId, sort, maxReadingTime);
   }
 
-  function pushUrl(q: string, t: string, p: number, catId: string, s: string) {
+  function pushUrl(q: string, t: string, p: number, catId: string, s: string, mrt: string) {
     const params = new URLSearchParams();
     if (q) params.set("q", q);
     params.set("type", t);
     params.set("page", String(p));
     params.set("sort", s);
     if (catId) params.set("categoryId", catId);
+    if (mrt) params.set("maxReadingTime", mrt);
     router.push(`/search?${params.toString()}`);
   }
 
@@ -127,22 +132,30 @@ export function SearchView({
     const catId = v === "all" ? "" : v;
     setCategoryId(catId);
     setPage(1);
-    performSearch(query, type, 1, catId, sort);
-    pushUrl(query, type, 1, catId, sort);
+    performSearch(query, type, 1, catId, sort, maxReadingTime);
+    pushUrl(query, type, 1, catId, sort, maxReadingTime);
   }
 
   function onSortChange(v: string) {
     const s = v as typeof sort;
     setSort(s);
     setPage(1);
-    performSearch(query, type, 1, categoryId, s);
-    pushUrl(query, type, 1, categoryId, s);
+    performSearch(query, type, 1, categoryId, s, maxReadingTime);
+    pushUrl(query, type, 1, categoryId, s, maxReadingTime);
+  }
+
+  function onReadingTimeChange(v: string) {
+    const mrt = v === "any" ? "" : v;
+    setMaxReadingTime(mrt);
+    setPage(1);
+    performSearch(query, type, 1, categoryId, sort, mrt);
+    pushUrl(query, type, 1, categoryId, sort, mrt);
   }
 
   function goToPage(p: number) {
     setPage(p);
-    performSearch(query, type, p, categoryId, sort);
-    pushUrl(query, type, p, categoryId, sort);
+    performSearch(query, type, p, categoryId, sort, maxReadingTime);
+    pushUrl(query, type, p, categoryId, sort, maxReadingTime);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -205,6 +218,16 @@ export function SearchView({
                 <SelectItem value="newest">Newest</SelectItem>
                 <SelectItem value="oldest">Oldest</SelectItem>
                 <SelectItem value="popular">Most read</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={maxReadingTime || "any"} onValueChange={onReadingTimeChange}>
+              <SelectTrigger className="h-8 w-32 text-xs"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="any">Any length</SelectItem>
+                <SelectItem value="3">≤ 3 min</SelectItem>
+                <SelectItem value="5">≤ 5 min</SelectItem>
+                <SelectItem value="10">≤ 10 min</SelectItem>
+                <SelectItem value="15">≤ 15 min</SelectItem>
               </SelectContent>
             </Select>
           </div>
